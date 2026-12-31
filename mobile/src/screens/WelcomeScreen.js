@@ -53,7 +53,7 @@ const QUEUE_TOKENS = Array.from({ length: 10 }, (_, idx) => ({
 const ROW_HEIGHT = 56;
 const LOOP_ITEMS = [...QUEUE_TOKENS, ...QUEUE_TOKENS.slice(0, 4)];
 
-function QueueVisual({ styles }) {
+function QueueVisual({ styles, colors }) {
   const scrollY = useRef(new Animated.Value(0)).current;
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -147,7 +147,7 @@ function QueueVisual({ styles }) {
   );
 }
 
-function TimerVisual({ tickSecs, styles }) {
+function TimerVisual({ tickSecs, styles, colors }) {
   const mins = String(Math.floor(tickSecs / 60)).padStart(2, '0');
   const secs = String(tickSecs % 60).padStart(2, '0');
 
@@ -217,6 +217,7 @@ function ChatVisual({ styles }) {
 
 export default function WelcomeScreen({ onContinue }) {
   const { palette } = useAppTheme();
+  const colors = palette;
   const styles = useMemo(() => createStyles(palette), [palette]);
   const [index, setIndex] = useState(0);
   const [tickSecs, setTickSecs] = useState(292);
@@ -280,9 +281,9 @@ export default function WelcomeScreen({ onContinue }) {
         {SLIDES.map((slide) => (
           <View key={slide.key} style={[styles.slidePage, { width: pageWidth }]}>
             {slide.key === 'queue' ? (
-              <QueueVisual styles={styles} />
+              <QueueVisual styles={styles} colors={colors} />
             ) : slide.key === 'timer' ? (
-              <TimerVisual tickSecs={tickSecs} styles={styles} />
+              <TimerVisual tickSecs={tickSecs} styles={styles} colors={colors} />
             ) : (
               <ChatVisual styles={styles} />
             )}

@@ -195,14 +195,12 @@ const styles = StyleSheet.create({
   },
   loader: {
     flex: 1,
-    backgroundColor: colors.bg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   webBackdrop: {
     flex: 1,
     minHeight: '100vh',
-    backgroundColor: colors.backdrop,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 24,
@@ -216,8 +214,6 @@ const styles = StyleSheet.create({
     borderRadius: 32,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: colors.bg,
-    boxShadow: '0 24px 48px rgba(0, 0, 0, 0.65)',
+    boxShadow: '0 24px 48px rgba(0, 0, 0, 0.35)',
   },
 });
