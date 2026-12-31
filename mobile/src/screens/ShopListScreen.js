@@ -329,107 +329,122 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         </ScrollView>
       </View>
 
-      {/* Featured Quick-Pick Strip (when browsing All without search) */}
-      {category === 'All' && !searchQuery.trim() && enrichedShops.length > 0 ? (
-        <View style={{ marginBottom: 12 }}>
-          <ScrollView
-            ref={featScrollRef}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 10, paddingRight: 8 }}
-          >
-            {enrichedShops.map((s) => (
-              <TouchableOpacity
-                key={`feat-${s.id}`}
-                style={[
-                  styles.featCard,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-                activeOpacity={0.85}
-                onPress={() => handleSelectShop(s)}
-              >
-                <Image
-                  source={getShopImage(s.category)}
-                  style={styles.featImg}
-                  resizeMode="cover"
-                />
-                <View style={styles.featBody}>
-                  <Text style={[styles.featTag, { color: palette.vermilion }]}>
-                    {s.category.toUpperCase()}
-                  </Text>
-                  <Text style={[styles.featName, { color: palette.text }]} numberOfLines={1}>
-                    {s.name}
-                  </Text>
-                  <Text style={[styles.featMeta, { color: palette.muted }]}>
-                    ~{s.estimatedWaitMins}m wait · ₹{s.depositAmount}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      ) : null}
+      <FlatList
+        data={filteredShops}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        contentContainerStyle={{ paddingBottom: 24 }}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View>
+            {/* Featured Quick-Pick Strip (scrolls smoothly with the feed) */}
+            {category === 'All' && !searchQuery.trim() && enrichedShops.length > 0 ? (
+              <View style={{ marginBottom: 12 }}>
+                <ScrollView
+                  ref={featScrollRef}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 10, paddingRight: 8 }}
+                >
+                  {enrichedShops.map((s) => (
+                    <TouchableOpacity
+                      key={`feat-${s.id}`}
+                      style={[
+                        styles.featCard,
+                        { backgroundColor: palette.surface, borderColor: palette.border },
+                      ]}
+                      activeOpacity={0.85}
+                      onPress={() => handleSelectShop(s)}
+                    >
+                      <Image
+                        source={getShopImage(s.category)}
+                        style={styles.featImg}
+                        resizeMode="cover"
+                      />
+                      <View style={styles.featBody}>
+                        <Text style={[styles.featTag, { color: palette.vermilion }]}>
+                          {s.category.toUpperCase()}
+                        </Text>
+                        <Text style={[styles.featName, { color: palette.text }]} numberOfLines={1}>
+                          {s.name}
+                        </Text>
+                        <Text style={[styles.featMeta, { color: palette.muted }]}>
+                          ~{s.estimatedWaitMins}m wait · ₹{s.depositAmount}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
 
-      {/* Sort & Open Count Hairline Row */}
-      <View style={[styles.sortRow, { borderBottomColor: palette.border }]}>
-        <Text style={[styles.resultCount, { color: palette.muted }]}>
-          {openCount} open · {filteredShops.length} shown
-        </Text>
-        <View style={styles.sortBtns}>
-          <TouchableOpacity onPress={() => setSortBy('wait')}>
-            <Text
-              style={[
-                styles.sortText,
-                { color: sortBy === 'wait' ? palette.vermilion : palette.muted },
-                sortBy === 'wait' && styles.sortTextActive,
-              ]}
-            >
-              Fastest
-            </Text>
-          </TouchableOpacity>
-          <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
-          <TouchableOpacity
-            onPress={() => {
-              if (!coords) {
-                requestUserLocation();
-              } else {
-                setSortBy('nearest');
-              }
+            {/* Sort & Open Count Hairline Row */}
+            <View style={[styles.sortRow, { borderBottomColor: palette.border }]}>
+              <Text style={[styles.resultCount, { color: palette.muted }]}>
+                {openCount} open · {filteredShops.length} shown
+              </Text>
+              <View style={styles.sortBtns}>
+                <TouchableOpacity onPress={() => setSortBy('wait')}>
+                  <Text
+                    style={[
+                      styles.sortText,
+                      sortBy === 'wait' && styles.sortTextActive,
+                      { color: sortBy === 'wait' ? palette.vermilion : palette.muted },
+                    ]}
+                  >
+                    Fastest
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!coords) {
+                      requestUserLocation();
+                    } else {
+                      setSortBy('nearest');
+                    }
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.sortText,
+                      sortBy === 'nearest' && styles.sortTextActive,
+                      { color: sortBy === 'nearest' ? palette.vermilion : palette.muted },
+                    ]}
+                  >
+                    Nearest
+                  </Text>
+                </TouchableOpacity>
+                <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
+                <TouchableOpacity onPress={() => setSortBy('name')}>
+                  <Text
+                    style={[
+                      styles.sortText,
+                      sortBy === 'name' && styles.sortTextActive,
+                      { color: sortBy === 'name' ? palette.vermilion : palette.muted },
+                    ]}
+                  >
+                    A–Z
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={colors.vermilion}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadShops();
             }}
-          >
-            <Text style={[styles.sortText, { color: sortBy === 'nearest' ? palette.text : palette.muted }, sortBy === 'nearest' && styles.sortTextActive]}>
-              Nearest
-            </Text>
-          </TouchableOpacity>
-          <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
-          <TouchableOpacity onPress={() => setSortBy('name')}>
-            <Text style={[styles.sortText, { color: sortBy === 'name' ? palette.text : palette.muted }, sortBy === 'name' && styles.sortTextActive]}>
-              A–Z
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {loading ? (
-        <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
-      ) : (
-        <FlatList
-          data={filteredShops}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={{ paddingBottom: 24 }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              tintColor={colors.vermilion}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadShops();
-              }}
-            />
-          }
-          ListEmptyComponent={
+          />
+        }
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
+          ) : (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>
                 {category === 'Saved' ? 'No saved shops yet' : 'No matching shops'}
@@ -440,9 +455,9 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
                   : 'Try clearing filters or another keyword.'}
               </Text>
             </View>
-          }
-        />
-      )}
+          )
+        }
+      />
     </View>
   );
 }

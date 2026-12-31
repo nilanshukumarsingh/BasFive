@@ -439,13 +439,15 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
             </View>
 
             {services.length > 4 ? (
-              <TextInput
+              <TouchableOpacity
                 style={styles.menuSearch}
-                value={menuSearch}
-                onChangeText={setMenuSearch}
-                placeholder="Filter menu items..."
-                placeholderTextColor="#64748b"
-              />
+                activeOpacity={0.75}
+                onPress={() => setMenuModalOpen(true)}
+              >
+                <Text style={{ color: colors.muted, fontSize: 13.5 }}>
+                  ⌕  Search all {services.length} options...
+                </Text>
+              </TouchableOpacity>
             ) : null}
 
             {visibleServices.map((svc, idx) => {
@@ -804,7 +806,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 value={question}
                 onChangeText={setQuestion}
                 placeholder="Ask pricing, timings, wait..."
-                placeholderTextColor="#64748b"
+                placeholderTextColor={colors.muted}
                 onSubmitEditing={() => askRag()}
               />
               <TouchableOpacity
