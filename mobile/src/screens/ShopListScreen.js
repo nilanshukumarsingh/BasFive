@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -11,10 +12,14 @@ import {
 } from 'react-native';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
+import { colors } from '../theme';
 
-export default function ShopListScreen({ user, onSelectShop, onLogout }) {
+const CATEGORIES = ['All', 'Salon', 'Clinic', 'Canteen', 'Repair'];
+
+export default function ShopListScreen({ user, activeTokens = [], onSelectShop }) {
   const [shops, setShops] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [category, setCategory] = useState('All');
   const [sortByWait, setSortByWait] = useState(true);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -35,24 +40,26 @@ export default function ShopListScreen({ user, onSelectShop, onLogout }) {
     loadShops();
   }, [loadShops]);
 
-  // useMemo avoids re-filtering and re-sorting the shop array on unrelated renders
+  // useMemo avoids re-filtering and re-sorting on unrelated renders
   const filteredShops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matches = q
-      ? shops.filter(
-          (shop) =>
-            shop.name.toLowerCase().includes(q) ||
-            shop.category.toLowerCase().includes(q) ||
-            shop.servicesAndPolicy.toLowerCase().includes(q)
-        )
-      : shops;
+    const matches = shops.filter((shop) => {
+      const catOk =
+        category === 'All' || shop.category.toLowerCase() === category.toLowerCase();
+      if (!catOk) return false;
+      if (!q) return true;
+      return (
+        shop.name.toLowerCase().includes(q) ||
+        shop.category.toLowerCase().includes(q) ||
+        shop.servicesAndPolicy.toLowerCase().includes(q)
+      );
+    });
 
     return [...matches].sort((a, b) =>
       sortByWait ? a.estimatedWaitMins - b.estimatedWaitMins : a.name.localeCompare(b.name)
     );
-  }, [shops, searchQuery, sortByWait]);
+  }, [shops, searchQuery, category, sortByWait]);
 
-  // useCallback preserves function identity so React.memo(ShopCard) skips re-renders
   const handleSelectShop = useCallback(
     (shop) => {
       onSelectShop(shop);
@@ -65,18 +72,52 @@ export default function ShopListScreen({ user, onSelectShop, onLogout }) {
     [handleSelectShop]
   );
 
+  const liveToken = activeTokens[0] || null;
+
   return (
     <View style={styles.container}>
+      {/* Top Greeting + Wallet Pill */}
       <View style={styles.header}>
         <View>
           <Text style={styles.greeting}>Hi, {user.name.split(' ')[0]}</Text>
-          <Text style={styles.wallet}>Wallet Balance: Rs {Number(user.walletBalance).toFixed(2)}</Text>
+          <Text style={styles.subtitle}>Where are you headed?</Text>
         </View>
-        <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </TouchableOpacity>
+        <View style={styles.walletPill}>
+          <Text style={styles.walletText}>₹{Number(user.walletBalance).toFixed(0)}</Text>
+        </View>
       </View>
 
+      {/* Sticky Live Token Banner */}
+      {liveToken ? (
+        <TouchableOpacity
+          style={styles.liveBanner}
+          activeOpacity={0.88}
+          onPress={() =>
+            onSelectShop({
+              id: liveToken.shopId,
+              name: liveToken.shopName,
+              category: 'Shop',
+              avgServiceMins: liveToken.avgServiceMins,
+              depositAmount: liveToken.depositAmount,
+            })
+          }
+        >
+          <View style={styles.liveBannerLeft}>
+            <View style={styles.pulseDot} />
+            <View>
+              <Text style={styles.liveBannerTitle}>
+                Token #{liveToken.tokenNumber} · {liveToken.status}
+              </Text>
+              <Text style={styles.liveBannerSub}>
+                {liveToken.shopName} · Pos #{liveToken.position}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.liveBannerArrow}>View →</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Search Bar */}
       <TextInput
         style={styles.search}
         value={searchQuery}
@@ -85,33 +126,55 @@ export default function ShopListScreen({ user, onSelectShop, onLogout }) {
         placeholderTextColor="#64748b"
       />
 
-      <View style={styles.filterRow}>
-        <TouchableOpacity
-          style={[styles.chip, sortByWait && styles.chipActive]}
-          onPress={() => setSortByWait(true)}
-        >
-          <Text style={styles.chipText}>Shortest Wait</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.chip, !sortByWait && styles.chipActive]}
-          onPress={() => setSortByWait(false)}
-        >
-          <Text style={styles.chipText}>A–Z</Text>
-        </TouchableOpacity>
+      {/* Horizontal Category Filter Chips */}
+      <View style={{ marginBottom: 10 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+          {CATEGORIES.map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              style={[styles.chip, category === cat && styles.chipActive]}
+              onPress={() => setCategory(cat)}
+            >
+              <Text style={[styles.chipText, category === cat && styles.chipTextActive]}>
+                {cat}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Sort Row */}
+      <View style={styles.sortRow}>
+        <Text style={styles.resultCount}>
+          {filteredShops.length} {filteredShops.length === 1 ? 'shop' : 'shops'}
+        </Text>
+        <View style={styles.sortBtns}>
+          <TouchableOpacity onPress={() => setSortByWait(true)}>
+            <Text style={[styles.sortText, sortByWait && styles.sortTextActive]}>
+              Shortest wait
+            </Text>
+          </TouchableOpacity>
+          <Text style={styles.sortSep}>·</Text>
+          <TouchableOpacity onPress={() => setSortByWait(false)}>
+            <Text style={[styles.sortText, !sortByWait && styles.sortTextActive]}>
+              A–Z
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
-        <ActivityIndicator color="#6366f1" style={{ marginTop: 40 }} />
+        <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={filteredShops}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingBottom: 28 }}
+          contentContainerStyle={{ paddingBottom: 20 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor="#6366f1"
+              tintColor={colors.vermilion}
               onRefresh={() => {
                 setRefreshing(true);
                 loadShops();
@@ -119,7 +182,10 @@ export default function ShopListScreen({ user, onSelectShop, onLogout }) {
             />
           }
           ListEmptyComponent={
-            <Text style={styles.empty}>No matching shops found. Try another keyword.</Text>
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyTitle}>No matching shops</Text>
+              <Text style={styles.emptySub}>Try clearing filters or another keyword.</Text>
+            </View>
           }
         />
       )}
@@ -128,45 +194,83 @@ export default function ShopListScreen({ user, onSelectShop, onLogout }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a', padding: 18, paddingTop: 50 },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 28 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  greeting: { color: '#f8fafc', fontSize: 22, fontWeight: '800' },
-  wallet: { color: '#6ee7b7', fontSize: 13, fontWeight: '600', marginTop: 2 },
-  logoutBtn: {
-    backgroundColor: '#1e293b',
-    borderColor: '#334155',
+  greeting: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { color: colors.muted, fontSize: 13, marginTop: 1 },
+  walletPill: {
+    backgroundColor: colors.emeraldSoft,
     borderWidth: 1,
+    borderColor: colors.emeraldBorder,
+    borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingVertical: 6,
   },
-  logoutText: { color: '#cbd5e1', fontSize: 13, fontWeight: '600' },
+  walletText: { color: colors.emerald, fontSize: 13, fontWeight: '800' },
+  liveBanner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.vermilionSoft,
+    borderWidth: 1,
+    borderColor: colors.vermilionBorder,
+    borderRadius: 14,
+    padding: 13,
+    marginBottom: 14,
+  },
+  liveBannerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pulseDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: colors.vermilion },
+  liveBannerTitle: { color: colors.text, fontSize: 13.5, fontWeight: '800' },
+  liveBannerSub: { color: colors.textSecondary, fontSize: 11.5, marginTop: 1 },
+  liveBannerArrow: { color: colors.vermilion, fontSize: 12.5, fontWeight: '800' },
   search: {
-    backgroundColor: '#1e293b',
-    borderColor: '#334155',
+    backgroundColor: colors.surface,
+    borderColor: colors.borderStrong,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    color: '#f8fafc',
-    fontSize: 15,
+    color: colors.text,
+    fontSize: 14.5,
+    marginBottom: 12,
+  },
+  chipRow: { gap: 8, paddingRight: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipActive: { backgroundColor: colors.vermilion, borderColor: colors.vermilion },
+  chipText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600' },
+  chipTextActive: { color: '#fff', fontWeight: '800' },
+  sortRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 10,
   },
-  filterRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: '#1e293b',
+  resultCount: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  sortBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sortText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  sortTextActive: { color: colors.text, fontWeight: '800' },
+  sortSep: { color: colors.muted },
+  emptyBox: {
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
+    borderRadius: 14,
+    padding: 24,
+    alignItems: 'center',
+    marginTop: 24,
   },
-  chipActive: { backgroundColor: '#6366f1', borderColor: '#6366f1' },
-  chipText: { color: '#f8fafc', fontSize: 12, fontWeight: '600' },
-  empty: { color: '#94a3b8', textAlign: 'center', marginTop: 40 },
+  emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4 },
 });

@@ -9,22 +9,35 @@ import {
   View,
 } from 'react-native';
 import { api, generateIdempotencyKey } from '../api';
+import { colors } from '../theme';
 
-export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
+const QUICK_PROMPTS = [
+  'Services & prices?',
+  'What if I am late?',
+  'How long is the wait?',
+];
+
+const STEPS = ['Booked', 'Waiting', 'Called', 'Done'];
+
+export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged, onBack }) {
   const [activeToken, setActiveToken] = useState(null);
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [countdownSecs, setCountdownSecs] = useState(0);
+  const [showPolicy, setShowPolicy] = useState(false);
 
-  // RAG Q&A state
+  // Interactive RAG chat thread
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
-  const [ragAnswer, setRagAnswer] = useState('');
-  const [ragSource, setRagSource] = useState('');
+  const [chat, setChat] = useState([
+    {
+      role: 'ai',
+      text: `Hi! Ask me anything about ${shop.name} — services, pricing, timings, or late rules.`,
+      source: 'Shop context ready',
+    },
+  ]);
 
-  // Persist a single Idempotency-Key per booking attempt so accidental double-taps
-  // reuse the exact same key and never double-charge the user's wallet.
   const idempotencyKeyRef = useRef(generateIdempotencyKey(shop.id));
 
   const fetchMyToken = useCallback(async () => {
@@ -54,7 +67,6 @@ export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
     return () => clearInterval(poll);
   }, [fetchMyToken]);
 
-  // Smooth 1-second local countdown between API polls
   useEffect(() => {
     if (!activeToken) return;
     const timer = setInterval(() => {
@@ -78,9 +90,9 @@ export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
       if (typeof data.walletBalance === 'number') {
         onUserUpdate({ ...user, walletBalance: data.walletBalance });
       }
-      // Rotate key after a confirmed booking so future bookings generate a fresh one
       idempotencyKeyRef.current = generateIdempotencyKey(shop.id);
       await fetchMyToken();
+      if (onTokensChanged) onTokensChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'Could not book token.');
     } finally {
@@ -88,36 +100,58 @@ export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
     }
   };
 
-  const handleAskRag = async () => {
-    const q = question.trim();
-    if (!q) return;
+  const askRag = async (rawText) => {
+    const q = (rawText ?? question).trim();
+    if (!q || asking) return;
+    setQuestion('');
     setAsking(true);
-    setRagAnswer('');
+    setChat((prev) => [...prev, { role: 'user', text: q }]);
     try {
       const { data } = await api.post(`/api/shops/${shop.id}/ask`, { question: q });
-      setRagAnswer(data.answer);
-      setRagSource(data.source);
+      setChat((prev) => [
+        ...prev,
+        { role: 'ai', text: data.answer, source: data.source },
+      ]);
     } catch (err) {
-      setRagAnswer(err.response?.data?.error || 'Could not fetch AI answer.');
+      setChat((prev) => [
+        ...prev,
+        {
+          role: 'ai',
+          text: err.response?.data?.error || 'Could not reach assistant right now.',
+          source: 'error',
+        },
+      ]);
     } finally {
       setAsking(false);
     }
   };
 
-  const mins = Math.floor(countdownSecs / 60);
+  const stepIndex = !activeToken
+    ? -1
+    : activeToken.status === 'WAITING'
+    ? 1
+    : activeToken.status === 'CALLED'
+    ? 2
+    : 3;
+
+  const mins = String(Math.floor(countdownSecs / 60)).padStart(2, '0');
   const secs = String(countdownSecs % 60).padStart(2, '0');
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 36 }}>
-      <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-        <Text style={styles.backText}>← Back to Shops</Text>
-      </TouchableOpacity>
+    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+      {/* Top Bar */}
+      <View style={styles.topRow}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <Text style={styles.backText}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.walletChip}>₹{Number(user.walletBalance).toFixed(0)} wallet</Text>
+      </View>
 
+      {/* Shop Header & Ticket Card */}
       <View style={styles.card}>
         <Text style={styles.shopName}>{shop.name}</Text>
-        <Text style={styles.category}>
-          {shop.category} · Avg {shop.avgServiceMins} mins/customer · Deposit Rs{' '}
-          {shop.depositAmount}
+        <Text style={styles.shopMeta}>
+          {shop.category} · Avg {shop.avgServiceMins} mins/slot · ₹{shop.depositAmount} refundable hold
         </Text>
 
         {message ? <Text style={styles.success}>{message}</Text> : null}
@@ -130,19 +164,49 @@ export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
               activeToken.status === 'CALLED' && styles.ticketCalled,
             ]}
           >
-            <Text style={styles.ticketLabel}>YOUR LIVE TOKEN</Text>
-            <Text style={styles.ticketNumber}>#{activeToken.tokenNumber}</Text>
-            <Text style={styles.ticketStatus}>{activeToken.status}</Text>
+            <View style={styles.ticketTop}>
+              <Text style={styles.ticketLabel}>YOUR LIVE TOKEN</Text>
+              <View style={styles.statusTag}>
+                <Text style={styles.statusTagText}>{activeToken.status}</Text>
+              </View>
+            </View>
 
-            <Text style={styles.ticketCountdown}>
+            <View style={styles.ticketCenter}>
+              <Text style={styles.ticketNumber}>#{activeToken.tokenNumber}</Text>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.timerLabel}>
+                  {activeToken.status === 'CALLED' ? 'GRACE LEFT' : 'EST. WAIT'}
+                </Text>
+                <Text style={styles.timerVal}>
+                  {mins}:{secs}
+                </Text>
+              </View>
+            </View>
+
+            {/* 4-Step Progress Tracker */}
+            <View style={styles.stepper}>
+              {STEPS.map((label, i) => {
+                const done = i <= stepIndex;
+                return (
+                  <View key={label} style={styles.stepCol}>
+                    <View style={[styles.stepDot, done && styles.stepDotDone]} />
+                    <Text style={[styles.stepLbl, done && styles.stepLblDone]}>{label}</Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <View style={styles.perforation} />
+            <Text style={styles.ticketFooter}>
               {activeToken.status === 'CALLED'
-                ? `Hurry! Check in within ${mins}:${secs}`
-                : `Position #${activeToken.position} · Est. wait ${mins}:${secs}`}
+                ? 'Hurry! Check in at the counter before the timer ends.'
+                : `Position #${activeToken.position} in line · ₹${shop.depositAmount} refunded on check-in.`}
             </Text>
           </View>
         ) : (
           <TouchableOpacity
             style={styles.bookBtn}
+            activeOpacity={0.9}
             disabled={booking}
             onPress={handleBookToken}
           >
@@ -150,124 +214,274 @@ export default function QueueScreen({ shop, user, onUserUpdate, onBack }) {
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.bookBtnText}>
-                Book Token (Rs {shop.depositAmount} Refundable Deposit)
+                Book Token · ₹{shop.depositAmount} Refundable Hold
               </Text>
             )}
           </TouchableOpacity>
         )}
-      </View>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Ask Shop AI (RAG)</Text>
-        <Text style={styles.sectionSub}>
-          Answers are grounded directly in this shop&rsquo;s live queue &amp; policy from PostgreSQL.
-        </Text>
-
-        <TextInput
-          style={styles.input}
-          value={question}
-          onChangeText={setQuestion}
-          placeholder="e.g. What happens if I am late?"
-          placeholderTextColor="#64748b"
-        />
-
-        <TouchableOpacity style={styles.askBtn} disabled={asking} onPress={handleAskRag}>
-          {asking ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.askBtnText}>Ask Assistant</Text>
-          )}
-        </TouchableOpacity>
-
-        {ragAnswer ? (
-          <View style={styles.answerBox}>
-            <Text style={styles.answerText}>{ragAnswer}</Text>
-            <Text style={styles.sourceTag}>Source: {ragSource}</Text>
+        {/* Collapsible Services & Policy */}
+        {shop.servicesAndPolicy ? (
+          <View style={styles.policyWrap}>
+            <TouchableOpacity
+              style={styles.policyToggle}
+              onPress={() => setShowPolicy((p) => !p)}
+            >
+              <Text style={styles.policyToggleText}>
+                Services, timings &amp; policy
+              </Text>
+              <Text style={styles.policyChevron}>{showPolicy ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+            {showPolicy ? (
+              <Text style={styles.policyBody}>{shop.servicesAndPolicy}</Text>
+            ) : null}
           </View>
         ) : null}
+      </View>
+
+      {/* Interactive Shop AI Chat Thread */}
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Ask Shop AI</Text>
+        <Text style={styles.sectionSub}>
+          Answers grounded in this shop&rsquo;s live queue &amp; rules.
+        </Text>
+
+        {/* Quick Prompt Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.promptRow}>
+          {QUICK_PROMPTS.map((prompt) => (
+            <TouchableOpacity
+              key={prompt}
+              style={styles.promptChip}
+              onPress={() => askRag(prompt)}
+            >
+              <Text style={styles.promptText}>{prompt}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Chat Bubbles */}
+        <View style={styles.chatList}>
+          {chat.map((msg, i) => (
+            <View
+              key={`${msg.role}-${i}`}
+              style={[
+                styles.bubble,
+                msg.role === 'user' ? styles.userBubble : styles.aiBubble,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.bubbleText,
+                  msg.role === 'user' && { color: '#fff', fontWeight: '600' },
+                ]}
+              >
+                {msg.text}
+              </Text>
+              {msg.source ? (
+                <Text style={styles.sourceTag}>{msg.source}</Text>
+              ) : null}
+            </View>
+          ))}
+          {asking ? (
+            <View style={[styles.bubble, styles.aiBubble]}>
+              <ActivityIndicator size="small" color={colors.vermilion} />
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.inputRow}>
+          <TextInput
+            style={styles.input}
+            value={question}
+            onChangeText={setQuestion}
+            placeholder="Ask a question..."
+            placeholderTextColor="#64748b"
+            onSubmitEditing={() => askRag()}
+          />
+          <TouchableOpacity
+            style={styles.sendBtn}
+            disabled={asking}
+            onPress={() => askRag()}
+          >
+            <Text style={styles.sendBtnText}>Send</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0f172a', padding: 18, paddingTop: 48 },
-  backBtn: { marginBottom: 12 },
-  backText: { color: '#a5b4fc', fontSize: 15, fontWeight: '600' },
-  card: {
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 24 },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
   },
-  shopName: { color: '#f8fafc', fontSize: 22, fontWeight: '800' },
-  category: { color: '#94a3b8', fontSize: 13, marginTop: 4, marginBottom: 14 },
-  ticketBox: {
-    backgroundColor: '#0f172a',
+  backBtn: { paddingVertical: 4 },
+  backText: { color: colors.textSecondary, fontSize: 15, fontWeight: '700' },
+  walletChip: {
+    color: colors.emerald,
+    backgroundColor: colors.emeraldSoft,
     borderWidth: 1,
-    borderColor: '#6366f1',
-    borderRadius: 14,
-    padding: 18,
+    borderColor: colors.emeraldBorder,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  card: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 14,
+  },
+  shopName: { color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.4 },
+  shopMeta: { color: colors.muted, fontSize: 12.5, marginTop: 3, marginBottom: 14 },
+  ticketBox: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.vermilionBorder,
+    borderRadius: 16,
+    padding: 16,
+  },
+  ticketCalled: {
+    backgroundColor: '#191412',
+    borderColor: colors.vermilion,
+  },
+  ticketTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  ticketCalled: { borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)' },
-  ticketLabel: { color: '#94a3b8', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
-  ticketNumber: { color: '#f8fafc', fontSize: 44, fontWeight: '900', marginVertical: 4 },
-  ticketStatus: { color: '#a5b4fc', fontSize: 13, fontWeight: '800', marginBottom: 6 },
-  ticketCountdown: { color: '#e2e8f0', fontSize: 15, fontWeight: '600' },
+  ticketLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.9 },
+  statusTag: {
+    backgroundColor: colors.vermilionSoft,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusTagText: { color: colors.vermilion, fontSize: 10, fontWeight: '800' },
+  ticketCenter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginVertical: 10,
+  },
+  ticketNumber: { color: colors.vermilion, fontSize: 48, fontWeight: '800', letterSpacing: -2 },
+  timerLabel: { color: colors.muted, fontSize: 9.5, fontWeight: '700', letterSpacing: 0.8 },
+  timerVal: { color: colors.text, fontSize: 22, fontWeight: '800', marginTop: 2 },
+  stepper: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  stepCol: { alignItems: 'center', flex: 1, gap: 5 },
+  stepDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  stepDotDone: { backgroundColor: colors.vermilion },
+  stepLbl: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  stepLblDone: { color: colors.text, fontWeight: '700' },
+  perforation: {
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.12)',
+    marginVertical: 12,
+  },
+  ticketFooter: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
   bookBtn: {
-    backgroundColor: '#6366f1',
-    borderRadius: 12,
+    backgroundColor: colors.vermilion,
+    borderRadius: 13,
     paddingVertical: 14,
     alignItems: 'center',
   },
-  bookBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  sectionTitle: { color: '#f8fafc', fontSize: 17, fontWeight: '700' },
-  sectionSub: { color: '#94a3b8', fontSize: 12, marginTop: 3, marginBottom: 12 },
-  input: {
-    backgroundColor: '#0f172a',
-    borderColor: '#334155',
-    borderWidth: 1,
-    borderRadius: 10,
-    color: '#f8fafc',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 14,
-    marginBottom: 10,
+  bookBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  policyWrap: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 10,
   },
-  askBtn: {
-    backgroundColor: '#10b981',
-    borderRadius: 10,
-    paddingVertical: 12,
+  policyToggle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  askBtnText: { color: '#052e16', fontSize: 14, fontWeight: '700' },
-  answerBox: {
-    marginTop: 12,
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
-    padding: 12,
+  policyToggleText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' },
+  policyChevron: { color: colors.muted, fontSize: 11 },
+  policyBody: { color: colors.muted, fontSize: 12.5, lineHeight: 19, marginTop: 8 },
+  sectionTitle: { color: colors.text, fontSize: 16.5, fontWeight: '800' },
+  sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 10 },
+  promptRow: { gap: 8, marginBottom: 12, paddingRight: 8 },
+  promptChip: {
+    backgroundColor: colors.surface2,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.borderStrong,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
-  answerText: { color: '#e2e8f0', fontSize: 14, lineHeight: 20 },
-  sourceTag: { color: '#64748b', fontSize: 11, marginTop: 6 },
+  promptText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  chatList: { gap: 8, marginBottom: 12 },
+  bubble: {
+    borderRadius: 14,
+    padding: 11,
+    maxWidth: '90%',
+  },
+  userBubble: {
+    backgroundColor: colors.vermilion,
+    alignSelf: 'flex-end',
+  },
+  aiBubble: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignSelf: 'flex-start',
+  },
+  bubbleText: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19 },
+  sourceTag: { color: colors.muted, fontSize: 10, marginTop: 4 },
+  inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  input: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderColor: colors.borderStrong,
+    borderWidth: 1,
+    borderRadius: 11,
+    color: colors.text,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+  },
+  sendBtn: {
+    backgroundColor: colors.vermilion,
+    borderRadius: 11,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+  },
+  sendBtnText: { color: '#fff', fontSize: 13, fontWeight: '800' },
   success: {
-    backgroundColor: 'rgba(16,185,129,0.16)',
-    color: '#6ee7b7',
+    backgroundColor: colors.emeraldSoft,
+    color: colors.emerald,
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 9,
     marginBottom: 10,
-    fontSize: 13,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   error: {
-    backgroundColor: 'rgba(239,68,68,0.16)',
+    backgroundColor: colors.dangerSoft,
     color: '#fca5a5',
     padding: 10,
-    borderRadius: 8,
+    borderRadius: 9,
     marginBottom: 10,
-    fontSize: 13,
+    fontSize: 12.5,
   },
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -8,22 +8,29 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { api } from './src/api';
+import { colors } from './src/theme';
+import BottomTabBar from './src/components/BottomTabBar';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import ShopListScreen from './src/screens/ShopListScreen';
+import MyTokensScreen from './src/screens/MyTokensScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
   const [showWelcome, setShowWelcome] = useState(true);
   const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('discover'); // 'discover' | 'tokens' | 'profile'
   const [selectedShop, setSelectedShop] = useState(null);
+  const [activeTokens, setActiveTokens] = useState([]);
   const { width } = useWindowDimensions();
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      document.documentElement.style.backgroundColor = '#060709';
-      document.body.style.backgroundColor = '#060709';
+      document.documentElement.style.backgroundColor = colors.backdrop;
+      document.body.style.backgroundColor = colors.backdrop;
       document.body.style.margin = '0';
     }
     AsyncStorage.getItem('basfive_user')
@@ -36,6 +43,34 @@ export default function App() {
       .finally(() => setBooting(false));
   }, []);
 
+  const syncActiveTokens = useCallback(async () => {
+    if (!user) return;
+    try {
+      const { data } = await api.get('/api/tokens/mine');
+      const live = (data.tokens || []).filter((t) =>
+        ['WAITING', 'CALLED'].includes(t.status)
+      );
+      setActiveTokens(live);
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) {
+      setActiveTokens([]);
+      return;
+    }
+    syncActiveTokens();
+    const poll = setInterval(syncActiveTokens, 8000);
+    return () => clearInterval(poll);
+  }, [user, syncActiveTokens]);
+
+  const handleUserUpdate = useCallback(async (updated) => {
+    setUser(updated);
+    await AsyncStorage.setItem('basfive_user', JSON.stringify(updated));
+  }, []);
+
   const handleLogout = async () => {
     await AsyncStorage.multiRemove([
       'basfive_access_token',
@@ -44,47 +79,67 @@ export default function App() {
     ]);
     setUser(null);
     setSelectedShop(null);
+    setActiveTab('discover');
     setShowWelcome(true);
   };
 
-  const content = booting ? (
-    <View style={styles.loader}>
-      <ActivityIndicator color="#f2652b" size="large" />
-    </View>
-  ) : !user ? (
-    showWelcome ? (
+  let body;
+  if (booting) {
+    body = (
+      <View style={styles.loader}>
+        <ActivityIndicator color={colors.vermilion} size="large" />
+      </View>
+    );
+  } else if (!user) {
+    body = showWelcome ? (
       <WelcomeScreen onContinue={() => setShowWelcome(false)} />
     ) : (
-      <LoginScreen
-        onLoggedIn={setUser}
-        onBack={() => setShowWelcome(true)}
+      <LoginScreen onLoggedIn={setUser} onBack={() => setShowWelcome(true)} />
+    );
+  } else if (selectedShop) {
+    body = (
+      <QueueScreen
+        shop={selectedShop}
+        user={user}
+        onUserUpdate={handleUserUpdate}
+        onTokensChanged={syncActiveTokens}
+        onBack={() => setSelectedShop(null)}
       />
-    )
-  ) : selectedShop ? (
-    <QueueScreen
-      shop={selectedShop}
-      user={user}
-      onUserUpdate={async (updated) => {
-        setUser(updated);
-        await AsyncStorage.setItem('basfive_user', JSON.stringify(updated));
-      }}
-      onBack={() => setSelectedShop(null)}
-    />
-  ) : (
-    <ShopListScreen
-      user={user}
-      onSelectShop={setSelectedShop}
-      onLogout={handleLogout}
-    />
-  );
+    );
+  } else {
+    body = (
+      <View style={styles.tabbedRoot}>
+        <View style={{ flex: 1 }}>
+          {activeTab === 'discover' ? (
+            <ShopListScreen
+              user={user}
+              activeTokens={activeTokens}
+              onSelectShop={setSelectedShop}
+            />
+          ) : activeTab === 'tokens' ? (
+            <MyTokensScreen onOpenShop={setSelectedShop} />
+          ) : (
+            <ProfileScreen
+              user={user}
+              onUserUpdate={handleUserUpdate}
+              onLogout={handleLogout}
+            />
+          )}
+        </View>
+        <BottomTabBar
+          activeTab={activeTab}
+          activeCount={activeTokens.length}
+          onChange={setActiveTab}
+        />
+      </View>
+    );
+  }
 
-  // Only show the floating phone bezel on wide desktop web viewports.
-  // On mobile emulation (<= 500px) or real iOS/Android devices, fill edge-to-edge cleanly.
   if (Platform.OS === 'web' && width > 500) {
     return (
       <View style={styles.webBackdrop}>
         <StatusBar style="light" />
-        <View style={styles.webPhoneFrame}>{content}</View>
+        <View style={styles.webPhoneFrame}>{body}</View>
       </View>
     );
   }
@@ -92,7 +147,7 @@ export default function App() {
   return (
     <View style={styles.nativeRoot}>
       <StatusBar style="light" />
-      {content}
+      {body}
     </View>
   );
 }
@@ -101,18 +156,22 @@ const styles = StyleSheet.create({
   nativeRoot: {
     flex: 1,
     minHeight: Platform.OS === 'web' ? '100vh' : undefined,
-    backgroundColor: '#0c0d10',
+    backgroundColor: colors.bg,
+  },
+  tabbedRoot: {
+    flex: 1,
+    backgroundColor: colors.bg,
   },
   loader: {
     flex: 1,
-    backgroundColor: '#0c0d10',
+    backgroundColor: colors.bg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   webBackdrop: {
     flex: 1,
     minHeight: '100vh',
-    backgroundColor: '#060709',
+    backgroundColor: colors.backdrop,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 24,
@@ -121,13 +180,13 @@ const styles = StyleSheet.create({
   webPhoneFrame: {
     width: '100%',
     maxWidth: 420,
-    minHeight: 760,
+    height: 780,
     maxHeight: '92vh',
     borderRadius: 32,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    backgroundColor: '#0c0d10',
+    backgroundColor: colors.bg,
     boxShadow: '0 24px 48px rgba(0, 0, 0, 0.65)',
   },
 });
