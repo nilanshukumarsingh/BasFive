@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Platform,
   StyleSheet,
   useWindowDimensions,
@@ -71,6 +72,35 @@ function AppContent() {
     const poll = setInterval(syncActiveTokens, 8000);
     return () => clearInterval(poll);
   }, [user, syncActiveTokens]);
+
+  // Android hardware/gesture back button: navigate back in-app instead of closing the app
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (supportOpen) {
+        setSupportOpen(false);
+        return true;
+      }
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (selectedShop) {
+        setSelectedShop(null);
+        return true;
+      }
+      if (user && user.role !== 'VENDOR' && activeTab !== 'discover') {
+        setActiveTab('discover');
+        return true;
+      }
+      if (!user && !showWelcome) {
+        setShowWelcome(true);
+        return true;
+      }
+      return false; // Already on root Discover/Welcome screen — allow OS exit
+    });
+    return () => sub.remove();
+  }, [supportOpen, settingsOpen, selectedShop, user, activeTab, showWelcome]);
 
   const handleUserUpdate = useCallback(async (updated) => {
     setUser(updated);
