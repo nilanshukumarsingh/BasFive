@@ -386,4 +386,66 @@ router.post('/avatar', authenticate, async (req, res) => {
   }
 });
 
+// POST /api/auth/google (Verifies Google ID token when GOOGLE_CLIENT_ID is configured)
+router.post('/google', async (req, res) => {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) {
+    return res.status(501).json({
+      error: 'Google Sign-In is not configured yet. Set GOOGLE_CLIENT_ID in your backend .env.',
+    });
+  }
+
+  const { idToken } = req.body || {};
+  if (!idToken) {
+    return res.status(400).json({ error: 'idToken is required' });
+  }
+
+  try {
+    const verifyRes = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
+    );
+    if (!verifyRes.ok) {
+      return res.status(401).json({ error: 'Invalid Google ID token' });
+    }
+    const payload = await verifyRes.json();
+    if (payload.aud !== clientId) {
+      return res.status(401).json({ error: 'Google token audience mismatch' });
+    }
+
+    const email = String(payload.email || '').trim().toLowerCase();
+    const name = String(payload.name || email.split('@')[0]).trim();
+    if (!email) {
+      return res.status(400).json({ error: 'Google account has no verified email' });
+    }
+
+    let userRes = await query(
+      `SELECT id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at
+       FROM users WHERE email = $1`,
+      [email]
+    );
+    if (userRes.rows.length === 0) {
+      const dummyHash = await bcrypt.hash(require('crypto').randomBytes(24).toString('hex'), 10);
+      userRes = await query(
+        `INSERT INTO users (name, email, password_hash, role, wallet_balance)
+         VALUES ($1, $2, $3, 'CUSTOMER', 500.00)
+         RETURNING id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at`,
+        [name, email, dummyHash]
+      );
+    }
+
+    const user = userRes.rows[0];
+    const { accessToken, refreshToken } = issueTokens(user);
+    const refreshTokenHash = await bcrypt.hash(refreshToken, 10);
+    await query('UPDATE users SET refresh_token_hash = $1 WHERE id = $2', [
+      refreshTokenHash,
+      user.id,
+    ]);
+
+    return res.json({ accessToken, refreshToken, user: sanitizeUser(user) });
+  } catch (err) {
+    console.error('[Auth] google error:', err);
+    return res.status(500).json({ error: 'Google authentication failed' });
+  }
+});
+
 module.exports = router;

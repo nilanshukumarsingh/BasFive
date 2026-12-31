@@ -15,6 +15,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { io } from 'socket.io-client';
 import { api, API_BASE, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
+import { getLeaveCue } from '../utils/eta';
 import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
@@ -365,7 +366,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
             <Text style={styles.liveFoot}>
               {activeToken.status === 'CALLED'
                 ? `Head to ${activeToken.counterLabel || 'Counter 1'} before the grace timer expires.`
-                : `Position #${activeToken.position} · ₹${shop.depositAmount} refunded on check-in.`}
+                : `Position #${activeToken.position} · ${getLeaveCue({ estimatedWaitMins: activeToken.estimatedWaitMins }).text} · ₹${shop.depositAmount} refunded.`}
             </Text>
 
             {activeToken.status === 'CALLED' && !activeToken.graceExtended ? (
