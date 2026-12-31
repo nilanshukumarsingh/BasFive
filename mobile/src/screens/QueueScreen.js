@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,7 +13,7 @@ import {
 } from 'react-native';
 import { api, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
-import { colors, SAFE_TOP } from '../theme';
+import { colors, getCategoryTag, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
   'Services & prices?',
@@ -21,19 +23,36 @@ const QUICK_PROMPTS = [
 
 const STEPS = ['Booked', 'Waiting', 'Called', 'Done'];
 
-function extractServiceChips(text = '') {
+function parseServices(text = '') {
   const match = text.match(/Services:\s*([^.]+)/i);
   if (!match) return [];
   return match[1]
     .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+    .map((raw) => {
+      const clean = raw.trim();
+      const priceMatch = clean.match(/Rs\s*(\d+)/i);
+      const minsMatch = clean.match(/(\d+)\s*mins?/i);
+      const name = clean
+        .replace(/Rs\s*\d+\+?/i, '')
+        .replace(/\(\s*\d+\s*mins?\s*\)/i, '')
+        .replace(/\(\s*quote after check\s*\)/i, '')
+        .trim();
+      return {
+        raw: clean,
+        name: name || clean,
+        price: priceMatch ? Number(priceMatch[1]) : null,
+        mins: minsMatch ? Number(minsMatch[1]) : null,
+      };
+    })
+    .filter((s) => s.name)
     .slice(0, 6);
 }
 
 export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged, onBack }) {
   const [activeToken, setActiveToken] = useState(null);
   const [analytics, setAnalytics] = useState([]);
+  const [selectedBarIdx, setSelectedBarIdx] = useState(null);
+  const [selectedServices, setSelectedServices] = useState([]);
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [message, setMessage] = useState('');
@@ -53,10 +72,23 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   ]);
 
   const idempotencyKeyRef = useRef(generateIdempotencyKey(shop.id));
-  const serviceChips = useMemo(
-    () => extractServiceChips(shop.servicesAndPolicy),
+  const services = useMemo(
+    () => parseServices(shop.servicesAndPolicy),
     [shop.servicesAndPolicy]
   );
+
+  const toggleService = (name) => {
+    setSelectedServices((prev) =>
+      prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]
+    );
+  };
+
+  const selectedTotals = useMemo(() => {
+    const picked = services.filter((s) => selectedServices.includes(s.name));
+    const price = picked.reduce((sum, s) => sum + (s.price || 0), 0);
+    const mins = picked.reduce((sum, s) => sum + (s.mins || 0), 0);
+    return { count: picked.length, price, mins };
+  }, [services, selectedServices]);
 
   const fetchMyToken = useCallback(async () => {
     try {
@@ -83,7 +115,11 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     fetchMyToken();
     api
       .get(`/api/shops/${shop.id}/analytics`)
-      .then(({ data }) => setAnalytics(data.analytics || []))
+      .then(({ data }) => {
+        const list = data.analytics || [];
+        setAnalytics(list);
+        if (list.length > 0) setSelectedBarIdx(Math.min(list.length - 1, 4));
+      })
       .catch(() => {});
     const poll = setInterval(fetchMyToken, 5000);
     return () => clearInterval(poll);
@@ -160,10 +196,15 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     const maxVal = Math.max(1, ...slice.map((r) => r.avgWaitMinutes));
     return slice.map((r) => ({
       ...r,
-      pct: Math.max(16, Math.round((r.avgWaitMinutes / maxVal) * 100)),
-      label: new Date(r.hourBucket).toLocaleTimeString([], { hour: '2-digit' }),
+      pct: Math.max(14, Math.min(100, Math.round((r.avgWaitMinutes / maxVal) * 100))),
+      label: new Date(r.hourBucket).toLocaleTimeString([], { hour: 'numeric' }),
     }));
   }, [analytics]);
+
+  const activeBar =
+    selectedBarIdx !== null && chartBars[selectedBarIdx]
+      ? chartBars[selectedBarIdx]
+      : chartBars[chartBars.length - 1] || null;
 
   const stepIndex = !activeToken
     ? -1
@@ -176,24 +217,65 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const mins = String(Math.floor(countdownSecs / 60)).padStart(2, '0');
   const secs = String(countdownSecs % 60).padStart(2, '0');
   const projectedBalance = (Number(user.walletBalance) - Number(shop.depositAmount)).toFixed(2);
+  const tag = getCategoryTag(shop.category);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-        {/* Top Bar */}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 78 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Top Navigation Row */}
         <View style={styles.topRow}>
-          <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <TouchableOpacity onPress={onBack} style={styles.backPill} activeOpacity={0.8}>
             <Text style={styles.backText}>← Back</Text>
           </TouchableOpacity>
-          <Text style={styles.walletChip}>₹{Number(user.walletBalance).toFixed(0)} wallet</Text>
+          <View style={styles.walletChip}>
+            <Text style={styles.walletChipText}>
+              ₹{Number(user.walletBalance).toFixed(0)} wallet
+            </Text>
+          </View>
         </View>
 
-        {/* Shop Header & Ticket Card */}
+        {/* Shop Hero Card */}
         <View style={styles.card}>
-          <Text style={styles.shopName}>{shop.name}</Text>
-          <Text style={styles.shopMeta}>
-            {shop.category} · Avg {shop.avgServiceMins} mins/slot · ₹{shop.depositAmount} refundable hold
-          </Text>
+          <View style={styles.heroRow}>
+            <View style={styles.catBadge}>
+              <Text style={styles.catBadgeText}>{tag}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.shopName}>{shop.name}</Text>
+              <Text style={styles.shopCat}>{shop.category}</Text>
+            </View>
+            <View style={styles.openPill}>
+              <Text style={styles.openText}>{shop.isOpen ? 'OPEN' : 'CLOSED'}</Text>
+            </View>
+          </View>
+
+          {/* 3-Column Quick Glance Stats */}
+          <View style={styles.glanceRow}>
+            <View style={styles.glanceBox}>
+              <Text style={styles.glanceVal}>{shop.waitingCount ?? 0}</Text>
+              <Text style={styles.glanceLbl}>In Queue</Text>
+            </View>
+            <View style={styles.glanceDivider} />
+            <View style={styles.glanceBox}>
+              <Text style={styles.glanceVal}>{shop.avgServiceMins}m</Text>
+              <Text style={styles.glanceLbl}>Avg Slot</Text>
+            </View>
+            <View style={styles.glanceDivider} />
+            <View style={styles.glanceBox}>
+              <Text style={[styles.glanceVal, { color: colors.emerald }]}>
+                ₹{shop.depositAmount}
+              </Text>
+              <Text style={styles.glanceLbl}>Refundable</Text>
+            </View>
+          </View>
 
           {message ? <Text style={styles.success}>{message}</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -259,59 +341,142 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               )}
             </TouchableOpacity>
           )}
-
-          {/* Parsed Service Menu Pills */}
-          {serviceChips.length > 0 ? (
-            <View style={styles.servicesWrap}>
-              <Text style={styles.miniHeading}>POPULAR SERVICES</Text>
-              <View style={styles.serviceChipGrid}>
-                {serviceChips.map((item) => (
-                  <View key={item} style={styles.servicePill}>
-                    <Text style={styles.servicePillText}>{item}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Mini Peak-Hour Wait Chart */}
-          {chartBars.length > 0 ? (
-            <View style={styles.chartCard}>
-              <Text style={styles.miniHeading}>RECENT WAIT BY HOUR</Text>
-              <View style={styles.chartRow}>
-                {chartBars.map((bar) => (
-                  <View key={bar.hourBucket} style={styles.chartCol}>
-                    <Text style={styles.chartVal}>{bar.avgWaitMinutes}m</Text>
-                    <View style={[styles.chartBar, { height: `${bar.pct}%` }]} />
-                    <Text style={styles.chartLbl}>{bar.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Collapsible Policy */}
-          {shop.servicesAndPolicy ? (
-            <View style={styles.policyWrap}>
-              <TouchableOpacity
-                style={styles.policyToggle}
-                onPress={() => setShowPolicy((p) => !p)}
-              >
-                <Text style={styles.policyToggleText}>Full timings &amp; late policy</Text>
-                <Text style={styles.policyChevron}>{showPolicy ? '▲' : '▼'}</Text>
-              </TouchableOpacity>
-              {showPolicy ? (
-                <Text style={styles.policyBody}>{shop.servicesAndPolicy}</Text>
-              ) : null}
-            </View>
-          ) : null}
         </View>
+
+        {/* Interactive Selectable Service Menu */}
+        {services.length > 0 ? (
+          <View style={styles.card}>
+            <View style={styles.cardHeadRow}>
+              <Text style={styles.sectionTitle}>Services</Text>
+              <Text style={styles.cardHint}>Tap to estimate visit</Text>
+            </View>
+
+            <View style={styles.serviceList}>
+              {services.map((svc) => {
+                const active = selectedServices.includes(svc.name);
+                return (
+                  <TouchableOpacity
+                    key={svc.raw}
+                    style={[styles.serviceRow, active && styles.serviceRowActive]}
+                    activeOpacity={0.82}
+                    onPress={() => toggleService(svc.name)}
+                  >
+                    <View style={[styles.checkCircle, active && styles.checkCircleActive]}>
+                      <Text style={styles.checkGlyph}>{active ? '✓' : ''}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.serviceName, active && { color: colors.text }]}>
+                        {svc.name}
+                      </Text>
+                      {svc.mins ? (
+                        <Text style={styles.serviceMins}>{svc.mins} mins</Text>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.servicePrice, active && { color: colors.vermilion }]}>
+                      {svc.price !== null ? `₹${svc.price}` : 'Quote'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {selectedTotals.count > 0 ? (
+              <View style={styles.estimateStrip}>
+                <Text style={styles.estimateText}>
+                  {selectedTotals.count} selected
+                  {selectedTotals.mins > 0 ? ` · ~${selectedTotals.mins} mins` : ''}
+                </Text>
+                <Text style={styles.estimatePrice}>
+                  Est. ₹{selectedTotals.price}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Fixed Peak-Hour Wait Chart (Zero Overlap + Interactive Tap!) */}
+        {chartBars.length > 0 ? (
+          <View style={styles.card}>
+            <View style={styles.cardHeadRow}>
+              <Text style={styles.sectionTitle}>Peak Hours</Text>
+              <Text style={styles.cardHint}>Tap a bar to inspect</Text>
+            </View>
+
+            {activeBar ? (
+              <View style={styles.barInspector}>
+                <Text style={styles.barInspectorTime}>{activeBar.label}</Text>
+                <Text style={styles.barInspectorStat}>
+                  {activeBar.avgWaitMinutes}m avg wait · {activeBar.totalServed} served
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={styles.chartStage}>
+              {chartBars.map((bar, idx) => {
+                const isSelected = activeBar?.hourBucket === bar.hourBucket;
+                return (
+                  <TouchableOpacity
+                    key={bar.hourBucket}
+                    style={styles.chartCol}
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedBarIdx(idx)}
+                  >
+                    <Text
+                      style={[
+                        styles.chartVal,
+                        isSelected && { color: colors.vermilion, fontWeight: '800' },
+                      ]}
+                    >
+                      {bar.avgWaitMinutes}m
+                    </Text>
+                    <View style={styles.chartTrack}>
+                      <View
+                        style={[
+                          styles.chartBar,
+                          {
+                            height: `${bar.pct}%`,
+                            backgroundColor: isSelected
+                              ? colors.vermilion
+                              : 'rgba(242,101,43,0.42)',
+                          },
+                        ]}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        styles.chartLbl,
+                        isSelected && { color: colors.text, fontWeight: '700' },
+                      ]}
+                    >
+                      {bar.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {shop.servicesAndPolicy ? (
+              <View style={styles.policyWrap}>
+                <TouchableOpacity
+                  style={styles.policyToggle}
+                  onPress={() => setShowPolicy((p) => !p)}
+                >
+                  <Text style={styles.policyToggleText}>Full timings &amp; late policy</Text>
+                  <Text style={styles.policyChevron}>{showPolicy ? '▲' : '▼'}</Text>
+                </TouchableOpacity>
+                {showPolicy ? (
+                  <Text style={styles.policyBody}>{shop.servicesAndPolicy}</Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* Interactive Shop AI Chat Thread */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Ask Shop AI</Text>
           <Text style={styles.sectionSub}>
-            Answers grounded in this shop&rsquo;s live queue &amp; rules.
+            Grounded in this shop&rsquo;s live queue &amp; rules.
           </Text>
 
           <ScrollView
@@ -395,6 +560,12 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 <Text style={styles.receiptKey}>Refundable Deposit</Text>
                 <Text style={styles.receiptVal}>₹{Number(shop.depositAmount).toFixed(2)}</Text>
               </View>
+              {selectedTotals.count > 0 ? (
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptKey}>Selected Services ({selectedTotals.count})</Text>
+                  <Text style={styles.receiptVal}>Est. ₹{selectedTotals.price}</Text>
+                </View>
+              ) : null}
               <View style={styles.receiptRow}>
                 <Text style={styles.receiptKey}>Current Wallet</Text>
                 <Text style={styles.receiptVal}>₹{Number(user.walletBalance).toFixed(2)}</Text>
@@ -431,31 +602,37 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: SAFE_TOP },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
   },
-  backBtn: { paddingVertical: 4 },
-  backText: { color: colors.textSecondary, fontSize: 15, fontWeight: '700' },
+  backPill: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  backText: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
   walletChip: {
-    color: colors.emerald,
     backgroundColor: colors.emeraldSoft,
     borderWidth: 1,
     borderColor: colors.emeraldBorder,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    fontSize: 12,
-    fontWeight: '700',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
+  walletChipText: { color: colors.emerald, fontSize: 12.5, fontWeight: '800' },
+
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -464,8 +641,45 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 14,
   },
-  shopName: { color: colors.text, fontSize: 21, fontWeight: '800', letterSpacing: -0.4 },
-  shopMeta: { color: colors.muted, fontSize: 12.5, marginTop: 3, marginBottom: 14 },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
+  catBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: colors.vermilionSoft,
+    borderWidth: 1,
+    borderColor: colors.vermilionBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catBadgeText: { color: colors.vermilion, fontSize: 14, fontWeight: '900' },
+  shopName: { color: colors.text, fontSize: 19, fontWeight: '800', letterSpacing: -0.4 },
+  shopCat: { color: colors.muted, fontSize: 12.5, marginTop: 1 },
+  openPill: {
+    backgroundColor: colors.emeraldSoft,
+    borderWidth: 1,
+    borderColor: colors.emeraldBorder,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  openText: { color: colors.emerald, fontSize: 10, fontWeight: '800' },
+
+  glanceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 13,
+    paddingVertical: 11,
+    marginBottom: 14,
+  },
+  glanceBox: { flex: 1, alignItems: 'center' },
+  glanceDivider: { width: 1, height: 26, backgroundColor: colors.border },
+  glanceVal: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  glanceLbl: { color: colors.muted, fontSize: 11, marginTop: 1 },
+
   ticketBox: {
     backgroundColor: colors.bg,
     borderWidth: 1,
@@ -491,39 +705,101 @@ const styles = StyleSheet.create({
   perforation: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)', marginVertical: 12 },
   ticketFooter: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
   bookBtn: { backgroundColor: colors.vermilion, borderRadius: 13, paddingVertical: 14, alignItems: 'center' },
-  bookBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
-  miniHeading: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.9, marginBottom: 8 },
-  servicesWrap: { marginTop: 14 },
-  serviceChipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  servicePill: {
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  servicePillText: { color: colors.textSecondary, fontSize: 11.5, fontWeight: '600' },
-  chartCard: {
-    marginTop: 14,
-    padding: 12,
+  bookBtnText: { color: '#fff', fontSize: 14.5, fontWeight: '800' },
+
+  cardHeadRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  cardHint: { color: colors.muted, fontSize: 11.5, fontWeight: '600' },
+  sectionTitle: { color: colors.text, fontSize: 16.5, fontWeight: '800' },
+  sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 10 },
+
+  serviceList: { gap: 8 },
+  serviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
     borderRadius: 12,
     backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  chartRow: { flexDirection: 'row', alignItems: 'flex-end', height: 80, gap: 10 },
-  chartCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 4 },
-  chartVal: { color: colors.textSecondary, fontSize: 9.5, fontWeight: '700' },
-  chartBar: { width: '100%', maxWidth: 26, borderRadius: 5, backgroundColor: colors.vermilion, minHeight: 8 },
-  chartLbl: { color: colors.muted, fontSize: 9.5 },
-  policyWrap: { marginTop: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
+  serviceRowActive: {
+    backgroundColor: colors.vermilionSoft,
+    borderColor: colors.vermilionBorder,
+  },
+  checkCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkCircleActive: {
+    backgroundColor: colors.vermilion,
+    borderColor: colors.vermilion,
+  },
+  checkGlyph: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  serviceName: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '700' },
+  serviceMins: { color: colors.muted, fontSize: 11.5, marginTop: 1 },
+  servicePrice: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  estimateStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  estimateText: { color: colors.muted, fontSize: 12.5, fontWeight: '600' },
+  estimatePrice: { color: colors.emerald, fontSize: 14, fontWeight: '800' },
+
+  /* Fixed Peak Hours Chart */
+  barInspector: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
+  barInspectorTime: { color: colors.vermilion, fontSize: 12.5, fontWeight: '800' },
+  barInspectorStat: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  chartStage: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 12,
+    paddingHorizontal: 6,
+    paddingTop: 4,
+  },
+  chartCol: { flex: 1, alignItems: 'center', gap: 6 },
+  chartVal: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
+  chartTrack: {
+    width: '100%',
+    maxWidth: 38,
+    height: 86,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  chartBar: { width: '100%', borderRadius: 7, minHeight: 8 },
+  chartLbl: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+
+  policyWrap: { marginTop: 14, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
   policyToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   policyToggleText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' },
   policyChevron: { color: colors.muted, fontSize: 11 },
   policyBody: { color: colors.muted, fontSize: 12.5, lineHeight: 19, marginTop: 8 },
-  sectionTitle: { color: colors.text, fontSize: 16.5, fontWeight: '800' },
-  sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 10 },
+
   promptRow: { gap: 8, marginBottom: 12, paddingRight: 8 },
   promptChip: {
     backgroundColor: colors.surface2,
@@ -531,7 +807,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   promptText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   chatList: { gap: 8, marginBottom: 12 },
@@ -549,13 +825,15 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     color: colors.text,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
     fontSize: 13.5,
   },
-  sendBtn: { backgroundColor: colors.vermilion, borderRadius: 11, paddingHorizontal: 15, paddingVertical: 11 },
-  sendBtnText: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  sendBtn: { backgroundColor: colors.vermilion, borderRadius: 11, paddingHorizontal: 16, paddingVertical: 12 },
+  sendBtnText: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
+
   success: { backgroundColor: colors.emeraldSoft, color: colors.emerald, padding: 10, borderRadius: 9, marginBottom: 10, fontSize: 12.5, fontWeight: '600' },
   error: { backgroundColor: colors.dangerSoft, color: '#fca5a5', padding: 10, borderRadius: 9, marginBottom: 10, fontSize: 12.5 },
+
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {
     width: '100%',
@@ -566,7 +844,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: colors.borderStrong,
     padding: 20,
-    paddingBottom: 26,
+    paddingBottom: SAFE_BOTTOM + 12,
   },
   sheetHandle: { width: 42, height: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 14 },
   sheetTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
@@ -588,12 +866,7 @@ const styles = StyleSheet.create({
   },
   receiptKey: { color: colors.muted, fontSize: 13 },
   receiptVal: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  idempBadge: {
-    backgroundColor: colors.surface2,
-    borderRadius: 8,
-    padding: 8,
-    marginBottom: 14,
-  },
+  idempBadge: { backgroundColor: colors.surface2, borderRadius: 8, padding: 8, marginBottom: 14 },
   idempText: { color: colors.muted, fontSize: 10.5, textAlign: 'center', fontWeight: '600' },
   cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 6 },
   cancelText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
