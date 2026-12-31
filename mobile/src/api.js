@@ -20,8 +20,15 @@ function resolveApiBase() {
   const scriptURL = NativeModules?.SourceCode?.scriptURL;
   if (scriptURL) {
     const match = scriptURL.match(/^https?:\/\/([^/:]+)/i);
-    if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
-      return `http://${match[1]}:5000`;
+    const host = match && match[1];
+    // Skip localhost and Expo tunnel domains (*.exp.direct only forward Metro 8081, not API 5000)
+    if (
+      host &&
+      host !== 'localhost' &&
+      host !== '127.0.0.1' &&
+      !host.endsWith('.exp.direct')
+    ) {
+      return `http://${host}:5000`;
     }
   }
 
