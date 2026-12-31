@@ -1,0 +1,397 @@
+const express = require('express');
+const { getClient, query } = require('../config/db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const {
+  scheduleNoShowJob,
+  cancelNoShowJob,
+  DEFAULT_GRACE_MS,
+} = require('../queues/noShowQueue');
+
+const router = express.Router();
+
+/**
+ * Helper to fetch full booking details for an existing idempotent request.
+ */
+async function getBookingByIdempotencyKey(key) {
+  const res = await query(
+    `SELECT t.id, t.shop_id, t.user_id, t.token_number, t.status, t.called_at, t.created_at,
+            s.name AS shop_name, s.avg_service_mins, s.deposit_amount,
+            u.wallet_balance
+     FROM ledger_transactions lt
+     JOIN tokens t ON t.id = lt.token_id
+     JOIN shops s ON s.id = t.shop_id
+     JOIN users u ON u.id = t.user_id
+     WHERE lt.idempotency_key = $1`,
+    [key]
+  );
+  return res.rows[0] || null;
+}
+
+// POST /api/tokens/book (CUSTOMER)
+// ACID PostgreSQL Transaction + Row Lock (FOR UPDATE) + Idempotency-Key
+router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => {
+  const idempotencyKey = (req.headers['idempotency-key'] || '').toString().trim();
+  const { shopId } = req.body || {};
+
+  if (!idempotencyKey) {
+    return res.status(400).json({ error: 'Idempotency-Key header is required' });
+  }
+  if (!shopId) {
+    return res.status(400).json({ error: 'shopId is required' });
+  }
+
+  try {
+    // 1. Fast-path idempotency check (handles network retries & double taps)
+    const existing = await getBookingByIdempotencyKey(idempotencyKey);
+    if (existing) {
+      return res.status(200).json({
+        idempotentReplay: true,
+        message: 'Existing booking returned safely for this Idempotency-Key',
+        token: {
+          id: existing.id,
+          shopId: existing.shop_id,
+          shopName: existing.shop_name,
+          tokenNumber: existing.token_number,
+          status: existing.status,
+          depositAmount: Number(existing.deposit_amount),
+          avgServiceMins: existing.avg_service_mins,
+          createdAt: existing.created_at,
+        },
+        walletBalance: Number(existing.wallet_balance),
+      });
+    }
+
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
+
+      // 2. Verify shop exists and is open
+      const shopRes = await client.query(
+        `SELECT id, name, avg_service_mins, deposit_amount, is_open
+         FROM shops
+         WHERE id = $1`,
+        [shopId]
+      );
+      if (shopRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Shop not found' });
+      }
+      const shop = shopRes.rows[0];
+      if (!shop.is_open) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'This shop is currently closed' });
+      }
+
+      // 3. Row-level lock on user wallet so concurrent requests serialize cleanly
+      const userRes = await client.query(
+        `SELECT id, wallet_balance
+         FROM users
+         WHERE id = $1
+         FOR UPDATE`,
+        [req.user.userId]
+      );
+      if (userRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      const depositAmount = Number(shop.deposit_amount);
+      const currentBalance = Number(userRes.rows[0].wallet_balance);
+      if (currentBalance < depositAmount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          error: `Insufficient wallet balance. Need Rs ${depositAmount}, have Rs ${currentBalance.toFixed(2)}.`,
+        });
+      }
+
+      // 4. Serialize daily token number assignment per shop using an advisory transaction lock
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [shopId]);
+
+      const nextNumRes = await client.query(
+        `SELECT COALESCE(MAX(token_number), 0) + 1 AS next_token
+         FROM tokens
+         WHERE shop_id = $1
+           AND created_at::date = CURRENT_DATE`,
+        [shopId]
+      );
+      const tokenNumber = Number(nextNumRes.rows[0].next_token);
+
+      // 5. Insert token (protected by partial unique index idx_tokens_one_active_per_user_shop)
+      const tokenRes = await client.query(
+        `INSERT INTO tokens (shop_id, user_id, token_number, status)
+         VALUES ($1, $2, $3, 'WAITING')
+         RETURNING id, shop_id, user_id, token_number, status, created_at`,
+        [shopId, req.user.userId, tokenNumber]
+      );
+      const token = tokenRes.rows[0];
+
+      // 6. Deduct refundable deposit from wallet
+      const walletRes = await client.query(
+        `UPDATE users
+         SET wallet_balance = wallet_balance - $1
+         WHERE id = $2
+         RETURNING wallet_balance`,
+        [depositAmount, req.user.userId]
+      );
+
+      // 7. Insert DEPOSIT_HOLD ledger entry with UNIQUE idempotency_key
+      await client.query(
+        `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+         VALUES ($1, $2, $3, 'DEPOSIT_HOLD', $4)`,
+        [req.user.userId, token.id, depositAmount, idempotencyKey]
+      );
+
+      // 8. Calculate current queue position ahead of this token
+      const aheadRes = await client.query(
+        `SELECT COUNT(*)::int AS ahead
+         FROM tokens
+         WHERE shop_id = $1
+           AND status IN ('WAITING', 'CALLED')
+           AND created_at < $2`,
+        [shopId, token.created_at]
+      );
+      const position = aheadRes.rows[0].ahead + 1;
+
+      await client.query('COMMIT');
+
+      return res.status(201).json({
+        idempotentReplay: false,
+        message: `Token #${token.token_number} booked successfully`,
+        token: {
+          id: token.id,
+          shopId: token.shop_id,
+          shopName: shop.name,
+          tokenNumber: token.token_number,
+          status: token.status,
+          position,
+          estimatedWaitMins: aheadRes.rows[0].ahead * shop.avg_service_mins,
+          depositAmount,
+          avgServiceMins: shop.avg_service_mins,
+          createdAt: token.created_at,
+        },
+        walletBalance: Number(walletRes.rows[0].wallet_balance),
+      });
+    } catch (err) {
+      await client.query('ROLLBACK');
+
+      // PostgreSQL unique violation (23505)
+      if (err.code === '23505') {
+        if (String(err.constraint || '').includes('idempotency_key')) {
+          const replay = await getBookingByIdempotencyKey(idempotencyKey);
+          if (replay) {
+            return res.status(200).json({
+              idempotentReplay: true,
+              message: 'Existing booking returned safely for this Idempotency-Key',
+              token: {
+                id: replay.id,
+                shopId: replay.shop_id,
+                shopName: replay.shop_name,
+                tokenNumber: replay.token_number,
+                status: replay.status,
+                depositAmount: Number(replay.deposit_amount),
+                avgServiceMins: replay.avg_service_mins,
+                createdAt: replay.created_at,
+              },
+              walletBalance: Number(replay.wallet_balance),
+            });
+          }
+        }
+        return res.status(409).json({
+          error: 'You already have an active token in this shop queue.',
+          code: 'DUPLICATE_ACTIVE_TOKEN',
+        });
+      }
+      if (err.code === '22P02') {
+        return res.status(400).json({ error: 'Invalid shopId format (expected UUID)' });
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    console.error('[Tokens] book error:', err);
+    return res.status(500).json({ error: 'Failed to book token' });
+  }
+});
+
+// GET /api/tokens/mine (CUSTOMER) - Fetch caller's active & recent tokens with live queue position
+router.get('/mine', authenticate, async (req, res) => {
+  try {
+    const shopId = req.query.shopId;
+    const params = [req.user.userId];
+    let filterSql = '';
+    if (shopId) {
+      params.push(shopId);
+      filterSql = 'AND t.shop_id = $2';
+    }
+
+    const resTokens = await query(
+      `SELECT t.id, t.shop_id, t.token_number, t.status, t.called_at, t.completed_at, t.created_at,
+              s.name AS shop_name, s.avg_service_mins, s.deposit_amount,
+              (
+                SELECT COUNT(*)::int
+                FROM tokens t2
+                WHERE t2.shop_id = t.shop_id
+                  AND t2.status IN ('WAITING', 'CALLED')
+                  AND t2.created_at < t.created_at
+              ) AS ahead_count
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       WHERE t.user_id = $1 ${filterSql}
+       ORDER BY t.created_at DESC
+       LIMIT 10`,
+      params
+    );
+
+    const tokens = resTokens.rows.map((row) => ({
+      id: row.id,
+      shopId: row.shop_id,
+      shopName: row.shop_name,
+      tokenNumber: row.token_number,
+      status: row.status,
+      aheadCount: row.ahead_count,
+      position: row.ahead_count + 1,
+      estimatedWaitMins:
+        row.status === 'WAITING' ? row.ahead_count * row.avg_service_mins : 0,
+      avgServiceMins: row.avg_service_mins,
+      depositAmount: Number(row.deposit_amount),
+      calledAt: row.called_at,
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+      gracePeriodMs: DEFAULT_GRACE_MS,
+    }));
+
+    return res.json({ tokens });
+  } catch (err) {
+    console.error('[Tokens] mine error:', err);
+    return res.status(500).json({ error: 'Failed to load your tokens' });
+  }
+});
+
+// POST /api/tokens/:id/call (VENDOR)
+// Sets status='CALLED', called_at=NOW(), and schedules a 5-min delayed BullMQ no-show job
+router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const tokenId = req.params.id;
+  try {
+    const updateRes = await query(
+      `UPDATE tokens
+       SET status = 'CALLED', called_at = NOW()
+       WHERE id = $1 AND status = 'WAITING'
+       RETURNING id, shop_id, user_id, token_number, status, called_at`,
+      [tokenId]
+    );
+
+    if (updateRes.rows.length === 0) {
+      return res.status(400).json({
+        error: 'Token not found or is not in WAITING status',
+      });
+    }
+
+    const token = updateRes.rows[0];
+    await scheduleNoShowJob(token.id, DEFAULT_GRACE_MS);
+
+    return res.json({
+      message: `Token #${token.token_number} called. ${Math.round(
+        DEFAULT_GRACE_MS / 1000
+      )}s grace timer started.`,
+      gracePeriodMs: DEFAULT_GRACE_MS,
+      token,
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid token ID format (expected UUID)' });
+    }
+    console.error('[Tokens] call error:', err);
+    return res.status(500).json({ error: 'Failed to call token' });
+  }
+});
+
+// POST /api/tokens/:id/checkin (VENDOR)
+// Cancels the BullMQ no-show job, marks COMPLETED, and refunds the deposit atomically
+router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const tokenId = req.params.id;
+  const client = await getClient();
+
+  try {
+    // Cancel pending delayed job first (best effort)
+    const cancelledJob = await cancelNoShowJob(tokenId).catch((err) => {
+      console.warn('[Tokens] Could not cancel BullMQ job:', err.message);
+      return false;
+    });
+
+    await client.query('BEGIN');
+
+    const tokenRes = await client.query(
+      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       WHERE t.id = $1
+       FOR UPDATE OF t`,
+      [tokenId]
+    );
+
+    if (tokenRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Token not found' });
+    }
+
+    const token = tokenRes.rows[0];
+    if (!['WAITING', 'CALLED'].includes(token.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: `Cannot check in token with status ${token.status}`,
+      });
+    }
+
+    await client.query(
+      `UPDATE tokens
+       SET status = 'COMPLETED',
+           called_at = COALESCE(called_at, NOW()),
+           completed_at = NOW()
+       WHERE id = $1`,
+      [token.id]
+    );
+
+    const depositAmount = Number(token.deposit_amount);
+    const refundKey = `refund-${token.id}`;
+
+    // Idempotent refund insert + conditional wallet credit
+    const ledgerRes = await client.query(
+      `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+       VALUES ($1, $2, $3, 'REFUND', $4)
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING id`,
+      [token.user_id, token.id, depositAmount, refundKey]
+    );
+
+    if (ledgerRes.rowCount > 0) {
+      await client.query(
+        `UPDATE users
+         SET wallet_balance = wallet_balance + $1
+         WHERE id = $2`,
+        [depositAmount, token.user_id]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    return res.json({
+      message: `Token #${token.token_number} checked in. Rs ${depositAmount} deposit refunded.`,
+      cancelledNoShowTimer: cancelledJob,
+      tokenId: token.id,
+      status: 'COMPLETED',
+      refundedAmount: depositAmount,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid token ID format (expected UUID)' });
+    }
+    console.error('[Tokens] checkin error:', err);
+    return res.status(500).json({ error: 'Failed to check in token' });
+  } finally {
+    client.release();
+  }
+});
+
+module.exports = router;

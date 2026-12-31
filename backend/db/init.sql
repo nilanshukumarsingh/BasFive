@@ -1,0 +1,160 @@
+-- BasFive PostgreSQL Schema, Indexes, Analytics View & Seed Data
+-- Designed for concurrency safety, idempotency, fast queue lookups, and RAG context.
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 1. Users (Customers & Vendors)
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(160) UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('CUSTOMER', 'VENDOR')),
+    wallet_balance NUMERIC(10, 2) NOT NULL DEFAULT 500.00 CHECK (wallet_balance >= 0),
+    refresh_token_hash TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. Shops (Clinics, Salons, Canteens, etc.) + RAG Context Column
+CREATE TABLE IF NOT EXISTS shops (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(160) NOT NULL,
+    category VARCHAR(80) NOT NULL,
+    avg_service_mins INT NOT NULL DEFAULT 10 CHECK (avg_service_mins > 0),
+    deposit_amount NUMERIC(10, 2) NOT NULL DEFAULT 20.00 CHECK (deposit_amount >= 0),
+    services_and_policy TEXT NOT NULL,
+    is_open BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3. Virtual Queue Tokens
+CREATE TABLE IF NOT EXISTS tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_number INT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'WAITING'
+        CHECK (status IN ('WAITING', 'CALLED', 'COMPLETED', 'SKIPPED')),
+    called_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 4. Double-Entry Style Ledger Transactions with Idempotency Key
+CREATE TABLE IF NOT EXISTS ledger_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_id UUID REFERENCES tokens(id) ON DELETE SET NULL,
+    amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
+    type VARCHAR(30) NOT NULL CHECK (type IN ('DEPOSIT_HOLD', 'REFUND', 'NO_SHOW_PENALTY')),
+    idempotency_key VARCHAR(160) UNIQUE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =========================================================================
+-- INDEXES (Key Interview Talking Points: Composite B-Tree, Partial Unique, GIN)
+-- =========================================================================
+
+-- Composite B-Tree index for instant FIFO queue lookups per shop
+CREATE INDEX IF NOT EXISTS idx_tokens_shop_status_created
+    ON tokens (shop_id, status, created_at ASC);
+
+-- Partial Unique Index: prevents a customer from holding 2 active tokens in the SAME shop at DB level
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tokens_one_active_per_user_shop
+    ON tokens (shop_id, user_id)
+    WHERE status IN ('WAITING', 'CALLED');
+
+-- GIN Full-Text Search Index for fast shop search across name, category, and services
+CREATE INDEX IF NOT EXISTS idx_shops_fts
+    ON shops
+    USING GIN (to_tsvector('english', name || ' ' || category || ' ' || services_and_policy));
+
+-- =========================================================================
+-- ANALYTICS VIEW (SQL Date/Time Functions: DATE_TRUNC & EXTRACT EPOCH)
+-- =========================================================================
+CREATE OR REPLACE VIEW shop_hourly_wait_analytics AS
+SELECT
+    shop_id,
+    DATE_TRUNC('hour', created_at) AS hour_bucket,
+    COUNT(*) FILTER (WHERE status = 'COMPLETED') AS total_served,
+    ROUND(
+        AVG(EXTRACT(EPOCH FROM (COALESCE(completed_at, called_at) - created_at)) / 60.0)
+        FILTER (WHERE status = 'COMPLETED' AND COALESCE(completed_at, called_at) IS NOT NULL),
+        1
+    ) AS avg_wait_minutes
+FROM tokens
+GROUP BY shop_id, DATE_TRUNC('hour', created_at)
+ORDER BY hour_bucket DESC;
+
+-- =========================================================================
+-- SEED DATA (Password for all demo accounts: demo1234)
+-- bcryptjs hash of "demo1234" generated with cost 10
+-- =========================================================================
+INSERT INTO users (id, name, email, password_hash, role, wallet_balance)
+VALUES
+    ('11111111-1111-1111-1111-111111111111', 'Demo Customer', 'customer@basfive.app',
+     '$2a$10$k.AaYI8lMQUoJamaNKZNcuxnPTxE7RG7Qwbt2thQNYnRtVwCyVVGC', 'CUSTOMER', 500.00),
+    ('22222222-2222-2222-2222-222222222222', 'Demo Vendor', 'vendor@basfive.app',
+     '$2a$10$k.AaYI8lMQUoJamaNKZNcuxnPTxE7RG7Qwbt2thQNYnRtVwCyVVGC', 'VENDOR', 0.00),
+    ('33333333-3333-3333-3333-333333333333', 'Aarav Sharma', 'aarav@basfive.app',
+     '$2a$10$k.AaYI8lMQUoJamaNKZNcuxnPTxE7RG7Qwbt2thQNYnRtVwCyVVGC', 'CUSTOMER', 300.00),
+    ('44444444-4444-4444-4444-444444444444', 'Priya Verma', 'priya@basfive.app',
+     '$2a$10$k.AaYI8lMQUoJamaNKZNcuxnPTxE7RG7Qwbt2thQNYnRtVwCyVVGC', 'CUSTOMER', 300.00)
+ON CONFLICT (email) DO NOTHING;
+
+INSERT INTO shops (id, owner_id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open)
+VALUES
+    (
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        '22222222-2222-2222-2222-222222222222',
+        'Fade & Blade Barber Studio',
+        'Salon',
+        12,
+        20.00,
+        'Services: Haircut Rs 150 (15 mins), Beard Styling Rs 100 (10 mins), Haircut + Beard Combo Rs 220 (25 mins), Head Massage Rs 120 (12 mins). Timings: 10 AM to 9 PM daily. Policy: Rs 20 refundable token deposit is refunded immediately upon check-in. Once your token is CALLED, you have a strict 5-minute grace window to arrive. No-shows after 5 minutes are automatically skipped and the Rs 20 deposit is forfeited.',
+        TRUE
+    ),
+    (
+        'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+        '22222222-2222-2222-2222-222222222222',
+        'CityCare Dental & Clinic',
+        'Clinic',
+        10,
+        20.00,
+        'Services: General Consultation Rs 300, Dental Checkup & Scaling Rs 500, Prescription Renewal Rs 150. Timings: 9 AM to 1 PM and 4 PM to 8 PM (Closed Sundays). Policy: Bring previous prescriptions. Rs 20 token deposit is refunded at the reception desk upon check-in. 5-minute grace period after token is called before auto-skip.',
+        TRUE
+    ),
+    (
+        'cccccccc-cccc-cccc-cccc-cccccccccccc',
+        '22222222-2222-2222-2222-222222222222',
+        'Hostel Block C Canteen',
+        'Canteen',
+        5,
+        20.00,
+        'Services: Masala Chai Rs 15, Bun Maska Rs 25, Paneer Roll Rs 70, Maggi (Cheese/Classic) Rs 50, Cold Coffee Rs 60, Mini Thali Rs 90. Timings: 7 AM to 11:30 PM. Policy: Show your token screen at Counter 2 to collect food. Deposit is refunded instantly on pickup. Unclaimed orders after 5 minutes move to the back of the queue.',
+        TRUE
+    ),
+    (
+        'dddddddd-dddd-dddd-dddd-dddddddddddd',
+        '22222222-2222-2222-2222-222222222222',
+        'QuickFix Laptop & Phone Lab',
+        'Repair',
+        15,
+        20.00,
+        'Services: Screen Replacement (quote after check), Battery Swap Rs 800+, Charging Port Repair Rs 450, OS & SSD Upgrade Rs 600. Timings: 11 AM to 8 PM. Policy: Free diagnostic check on valid token. Rs 20 deposit is refunded upon check-in at the desk. 5-minute grace timer applies after your token is called.',
+        TRUE
+    )
+ON CONFLICT (id) DO NOTHING;
+
+-- Seed a few historical completed tokens so the Analytics table has data on first boot
+INSERT INTO tokens (shop_id, user_id, token_number, status, called_at, completed_at, created_at)
+VALUES
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', 1, 'COMPLETED',
+     NOW() - INTERVAL '2 hours 40 minutes', NOW() - INTERVAL '2 hours 32 minutes', NOW() - INTERVAL '2 hours 55 minutes'),
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '44444444-4444-4444-4444-444444444444', 2, 'COMPLETED',
+     NOW() - INTERVAL '2 hours 20 minutes', NOW() - INTERVAL '2 hours 10 minutes', NOW() - INTERVAL '2 hours 38 minutes'),
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '33333333-3333-3333-3333-333333333333', 3, 'COMPLETED',
+     NOW() - INTERVAL '1 hour 10 minutes', NOW() - INTERVAL '1 hour 2 minutes', NOW() - INTERVAL '1 hour 25 minutes'),
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '44444444-4444-4444-4444-444444444444', 1, 'COMPLETED',
+     NOW() - INTERVAL '1 hour 30 minutes', NOW() - INTERVAL '1 hour 20 minutes', NOW() - INTERVAL '1 hour 45 minutes');

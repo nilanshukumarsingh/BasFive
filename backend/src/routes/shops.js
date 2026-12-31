@@ -1,0 +1,322 @@
+const express = require('express');
+const { query } = require('../config/db');
+const { DEFAULT_GRACE_MS } = require('../queues/noShowQueue');
+
+const router = express.Router();
+
+// GET /api/shops?q=
+// Uses PostgreSQL GIN Full-Text Search (to_tsvector / plainto_tsquery) with ILIKE fallback
+router.get('/', async (req, res) => {
+  try {
+    const q = (req.query.q || '').toString().trim();
+
+    let result;
+    if (q) {
+      result = await query(
+        `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
+                s.services_and_policy, s.is_open, s.created_at,
+                COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
+         FROM shops s
+         LEFT JOIN tokens t ON t.shop_id = s.id
+         WHERE to_tsvector('english', s.name || ' ' || s.category || ' ' || s.services_and_policy)
+               @@ plainto_tsquery('english', $1)
+            OR s.name ILIKE $2
+            OR s.category ILIKE $2
+         GROUP BY s.id
+         ORDER BY waiting_count ASC, s.name ASC`,
+        [q, `%${q}%`]
+      );
+    } else {
+      result = await query(
+        `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
+                s.services_and_policy, s.is_open, s.created_at,
+                COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
+         FROM shops s
+         LEFT JOIN tokens t ON t.shop_id = s.id
+         GROUP BY s.id
+         ORDER BY s.name ASC`
+      );
+    }
+
+    const shops = result.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      category: row.category,
+      avgServiceMins: row.avg_service_mins,
+      depositAmount: Number(row.deposit_amount),
+      servicesAndPolicy: row.services_and_policy,
+      isOpen: row.is_open,
+      waitingCount: row.waiting_count,
+      estimatedWaitMins: row.waiting_count * row.avg_service_mins,
+    }));
+
+    return res.json({ shops });
+  } catch (err) {
+    console.error('[Shops] list error:', err);
+    return res.status(500).json({ error: 'Failed to fetch shops' });
+  }
+});
+
+// GET /api/shops/:id/queue
+// Returns active (WAITING, CALLED) tokens for a shop ordered FIFO
+router.get('/:id/queue', async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const shopRes = await query(
+      `SELECT id, name, category, avg_service_mins, deposit_amount, is_open
+       FROM shops WHERE id = $1`,
+      [shopId]
+    );
+    if (shopRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+
+    const queueRes = await query(
+      `SELECT t.id, t.token_number, t.status, t.called_at, t.created_at,
+              u.name AS customer_name, u.id AS user_id
+       FROM tokens t
+       JOIN users u ON u.id = t.user_id
+       WHERE t.shop_id = $1
+         AND t.status IN ('WAITING', 'CALLED')
+       ORDER BY
+         CASE WHEN t.status = 'CALLED' THEN 0 ELSE 1 END,
+         t.created_at ASC`,
+      [shopId]
+    );
+
+    return res.json({
+      shop: {
+        id: shopRes.rows[0].id,
+        name: shopRes.rows[0].name,
+        category: shopRes.rows[0].category,
+        avgServiceMins: shopRes.rows[0].avg_service_mins,
+        depositAmount: Number(shopRes.rows[0].deposit_amount),
+        isOpen: shopRes.rows[0].is_open,
+      },
+      gracePeriodMs: DEFAULT_GRACE_MS,
+      queue: queueRes.rows.map((row) => ({
+        id: row.id,
+        tokenNumber: row.token_number,
+        status: row.status,
+        customerName: row.customer_name,
+        userId: row.user_id,
+        calledAt: row.called_at,
+        createdAt: row.created_at,
+      })),
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID format (expected UUID)' });
+    }
+    console.error('[Shops] queue error:', err);
+    return res.status(500).json({ error: 'Failed to fetch queue' });
+  }
+});
+
+// GET /api/shops/:id/analytics
+// Reads from the PostgreSQL shop_hourly_wait_analytics view
+router.get('/:id/analytics', async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const analyticsRes = await query(
+      `SELECT shop_id, hour_bucket, total_served, avg_wait_minutes
+       FROM shop_hourly_wait_analytics
+       WHERE shop_id = $1
+       ORDER BY hour_bucket DESC
+       LIMIT 24`,
+      [shopId]
+    );
+
+    return res.json({
+      analytics: analyticsRes.rows.map((row) => ({
+        hourBucket: row.hour_bucket,
+        totalServed: Number(row.total_served),
+        avgWaitMinutes: row.avg_wait_minutes !== null ? Number(row.avg_wait_minutes) : 0,
+      })),
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID format (expected UUID)' });
+    }
+    console.error('[Shops] analytics error:', err);
+    return res.status(500).json({ error: 'Failed to fetch analytics' });
+  }
+});
+
+/**
+ * Generates a grounded offline fallback answer strictly from retrieved DB context
+ * so demos work cleanly even without an external LLM API key.
+ */
+function buildOfflineRagAnswer(shop, waitingCount, question) {
+  const q = question.toLowerCase();
+  const estWait = waitingCount * shop.avg_service_mins;
+  const sentences = shop.services_and_policy
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (q.includes('wait') || q.includes('long') || q.includes('queue') || q.includes('time')) {
+    return `${shop.name} currently has ${waitingCount} active token(s) in line. With an average service time of ${shop.avg_service_mins} mins, your estimated wait is about ${estWait} mins. ${sentences.find((s) => s.toLowerCase().includes('timing')) || ''}`.trim();
+  }
+
+  if (q.includes('late') || q.includes('skip') || q.includes('miss') || q.includes('policy') || q.includes('deposit') || q.includes('refund')) {
+    const policyMatches = sentences.filter((s) =>
+      /policy|grace|deposit|refund|skip|5-minute|5 minute|forfeit/i.test(s)
+    );
+    return (
+      policyMatches.join(' ') ||
+      `Deposit is Rs ${Number(shop.deposit_amount)} (refundable on check-in). Grace window after being called is 5 minutes.`
+    );
+  }
+
+  // Keyword overlap scoring across sentences in services_and_policy
+  const terms = q
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2);
+
+  const scored = sentences
+    .map((sentence) => {
+      const lower = sentence.toLowerCase();
+      const score = terms.reduce((acc, term) => acc + (lower.includes(term) ? 1 : 0), 0);
+      return { sentence, score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (scored.length > 0) {
+    return `${scored.slice(0, 2).map((s) => s.sentence).join(' ')} (Live queue: ${waitingCount} waiting, ~${estWait} mins est.)`;
+  }
+
+  return `Based on ${shop.name}'s official info: ${shop.services_and_policy} (Live queue: ${waitingCount} waiting, ~${estWait} mins est.)`;
+}
+
+// POST /api/shops/:id/ask (RAG Endpoint)
+// Retrieves live shop context + waiting count from PostgreSQL, then queries Gemini/OpenAI or offline fallback
+router.post('/:id/ask', async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const question = (req.body?.question || '').toString().trim();
+
+    if (!question) {
+      return res.status(400).json({ error: 'question is required' });
+    }
+
+    const shopRes = await query(
+      `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount, s.services_and_policy,
+              COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
+       FROM shops s
+       LEFT JOIN tokens t ON t.shop_id = s.id
+       WHERE s.id = $1
+       GROUP BY s.id`,
+      [shopId]
+    );
+
+    if (shopRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+
+    const shop = shopRes.rows[0];
+    const waitingCount = shop.waiting_count;
+    const context = [
+      `Shop Name: ${shop.name} (${shop.category})`,
+      `Current Active Queue: ${waitingCount} customer(s) (~${waitingCount * shop.avg_service_mins} mins estimated wait)`,
+      `Average Service Time: ${shop.avg_service_mins} mins`,
+      `Token Deposit: Rs ${Number(shop.deposit_amount)}`,
+      `Official Services & Policy: ${shop.services_and_policy}`,
+    ].join('\n');
+
+    const systemPrompt =
+      'You are the BasFive AI shop assistant. Answer the customer question concisely and ONLY using the retrieved shop context below. Do not invent prices or policies.';
+
+    let answer = null;
+    let source = 'offline-rag-fallback';
+
+    // Optional Gemini API call
+    if (!answer && process.env.GEMINI_API_KEY) {
+      try {
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+            process.env.GEMINI_API_KEY
+          )}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    { text: `${systemPrompt}\n\nCONTEXT:\n${context}\n\nQUESTION: ${question}` },
+                  ],
+                },
+              ],
+            }),
+          }
+        );
+        if (geminiRes.ok) {
+          const data = await geminiRes.json();
+          const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            answer = text.trim();
+            source = 'gemini-2.0-flash';
+          }
+        }
+      } catch (err) {
+        console.warn('[RAG] Gemini request failed, falling back:', err.message);
+      }
+    }
+
+    // Optional OpenAI API call
+    if (!answer && process.env.OPENAI_API_KEY) {
+      try {
+        const oaRes = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            messages: [
+              { role: 'system', content: `${systemPrompt}\n\nCONTEXT:\n${context}` },
+              { role: 'user', content: question },
+            ],
+            max_tokens: 200,
+          }),
+        });
+        if (oaRes.ok) {
+          const data = await oaRes.json();
+          const text = data?.choices?.[0]?.message?.content;
+          if (text) {
+            answer = text.trim();
+            source = 'openai-gpt-4o-mini';
+          }
+        }
+      } catch (err) {
+        console.warn('[RAG] OpenAI request failed, falling back:', err.message);
+      }
+    }
+
+    if (!answer) {
+      answer = buildOfflineRagAnswer(shop, waitingCount, question);
+    }
+
+    return res.json({
+      answer,
+      source,
+      contextUsed: {
+        shopName: shop.name,
+        waitingCount,
+        avgServiceMins: shop.avg_service_mins,
+      },
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID format (expected UUID)' });
+    }
+    console.error('[Shops] ask error:', err);
+    return res.status(500).json({ error: 'Failed to answer question' });
+  }
+});
+
+module.exports = router;
