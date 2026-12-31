@@ -252,7 +252,9 @@ export default function WelcomeScreen({ onContinue }) {
             style={styles.icon}
             resizeMode="cover"
           />
-          <Text style={styles.brandName}>BasFive</Text>
+          <Text style={styles.brandName}>
+            BasFive<Text style={styles.brandDot}>.</Text>
+          </Text>
         </View>
         <TouchableOpacity
           onPress={onContinue}
@@ -340,10 +342,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingBottom: 6,
   },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  icon: { width: 28, height: 28, borderRadius: 8 },
-  brandName: { color: colors.text, fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3 },
-  skipText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  icon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  brandName: {
+    color: colors.text,
+    fontSize: 23,
+    fontWeight: '900',
+    letterSpacing: -0.9,
+  },
+  brandDot: {
+    color: colors.vermilion,
+  },
+  skipText: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
 
   carousel: { flex: 1 },
   slidePage: { paddingHorizontal: 24, justifyContent: 'space-between', paddingVertical: 14 },
