@@ -253,6 +253,7 @@ router.get('/mine', authenticate, async (req, res) => {
 
     const resTokens = await query(
       `SELECT t.id, t.shop_id, t.token_number, t.status, t.called_at, t.completed_at, t.created_at,
+              t.grace_extended, t.grace_until,
               s.name AS shop_name, s.avg_service_mins, s.deposit_amount,
               (
                 SELECT COUNT(*)::int
@@ -290,6 +291,8 @@ router.get('/mine', authenticate, async (req, res) => {
       qrPayload: signQrPayload(row.id, row.shop_id),
       calledAt: row.called_at,
       completedAt: row.completed_at,
+      graceExtended: Boolean(row.grace_extended),
+      graceUntil: row.grace_until,
       createdAt: row.created_at,
       gracePeriodMs: DEFAULT_GRACE_MS,
     }));
@@ -411,10 +414,10 @@ router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) =
   try {
     const updateRes = await query(
       `UPDATE tokens
-       SET status = 'CALLED', called_at = NOW()
+       SET status = 'CALLED', called_at = NOW(), grace_until = NOW() + ($2::text || ' milliseconds')::interval
        WHERE id = $1 AND status = 'WAITING'
-       RETURNING id, shop_id, user_id, token_number, status, called_at`,
-      [tokenId]
+       RETURNING id, shop_id, user_id, token_number, status, called_at, grace_until`,
+      [tokenId, DEFAULT_GRACE_MS]
     );
 
     if (updateRes.rows.length === 0) {
@@ -464,6 +467,64 @@ router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) =
     }
     console.error('[Tokens] call error:', err);
     return res.status(500).json({ error: 'Failed to call token' });
+  }
+});
+
+// POST /api/tokens/:id/extend (CUSTOMER)
+// One-tap +3 min grace extension — reschedules the delayed BullMQ no-show job
+const EXTEND_MS = 3 * 60 * 1000;
+router.post('/:id/extend', authenticate, requireRole('CUSTOMER'), async (req, res) => {
+  const tokenId = req.params.id;
+  try {
+    const tokenRes = await query(
+      `SELECT id, shop_id, user_id, token_number, status, called_at, grace_extended, grace_until
+       FROM tokens
+       WHERE id = $1 AND user_id = $2`,
+      [tokenId, req.user.userId]
+    );
+    if (tokenRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Token not found' });
+    }
+    const token = tokenRes.rows[0];
+    if (token.status !== 'CALLED') {
+      return res.status(400).json({ error: 'You can only extend a token that is currently CALLED' });
+    }
+    if (token.grace_extended) {
+      return res.status(409).json({ error: 'Grace extension already used once for this token' });
+    }
+
+    const baseTime = token.grace_until
+      ? Math.max(Date.now(), new Date(token.grace_until).getTime())
+      : Math.max(Date.now(), new Date(token.called_at).getTime() + DEFAULT_GRACE_MS);
+    const newGraceUntil = new Date(baseTime + EXTEND_MS);
+    const delayMs = Math.max(5000, newGraceUntil.getTime() - Date.now());
+
+    await query(
+      `UPDATE tokens
+       SET grace_extended = TRUE, grace_until = $1
+       WHERE id = $2`,
+      [newGraceUntil.toISOString(), token.id]
+    );
+
+    // Reschedule persistent BullMQ delayed job with the extended remaining time
+    await scheduleNoShowJob(token.id, delayMs);
+    emitShopEvent(token.shop_id, 'queue:updated', {
+      type: 'TOKEN_EXTENDED',
+      tokenId: token.id,
+      graceUntil: newGraceUntil.toISOString(),
+    });
+
+    return res.json({
+      message: `Added +3 mins to Token #${token.token_number}!`,
+      graceUntil: newGraceUntil.toISOString(),
+      graceExtended: true,
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid token ID format (expected UUID)' });
+    }
+    console.error('[Tokens] extend error:', err);
+    return res.status(500).json({ error: 'Failed to extend grace timer' });
   }
 });
 

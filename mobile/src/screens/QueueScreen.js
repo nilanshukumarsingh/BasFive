@@ -120,10 +120,11 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
       );
       setActiveToken(live || null);
       if (live) {
-        if (live.status === 'CALLED' && live.calledAt) {
-          const grace = live.gracePeriodMs || 300000;
-          const elapsed = Date.now() - new Date(live.calledAt).getTime();
-          setCountdownSecs(Math.max(0, Math.ceil((grace - elapsed) / 1000)));
+        if (live.status === 'CALLED' && (live.graceUntil || live.calledAt)) {
+          const targetMs = live.graceUntil
+            ? new Date(live.graceUntil).getTime()
+            : new Date(live.calledAt).getTime() + (live.gracePeriodMs || 300000);
+          setCountdownSecs(Math.max(0, Math.ceil((targetMs - Date.now()) / 1000)));
         } else {
           setCountdownSecs(live.estimatedWaitMins * 60);
         }
@@ -363,9 +364,27 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
 
             <Text style={styles.liveFoot}>
               {activeToken.status === 'CALLED'
-                ? 'Head to the counter before the 5-min timer expires.'
+                ? 'Head to the counter before the grace timer expires.'
                 : `Position #${activeToken.position} · ₹${shop.depositAmount} refunded on check-in.`}
             </Text>
+
+            {activeToken.status === 'CALLED' && !activeToken.graceExtended ? (
+              <TouchableOpacity
+                style={styles.extendBtn}
+                activeOpacity={0.85}
+                onPress={async () => {
+                  try {
+                    const { data } = await api.post(`/api/tokens/${activeToken.id}/extend`);
+                    setMessage(data.message);
+                    await fetchMyToken();
+                  } catch (err) {
+                    setError(err.response?.data?.error || 'Could not extend timer');
+                  }
+                }}
+              >
+                <Text style={styles.extendBtnText}>+3 min (Running late)</Text>
+              </TouchableOpacity>
+            ) : null}
             {activeToken.items?.length > 0 ? (
               <Text style={[styles.liveFoot, { color: colors.text, marginTop: 6, fontWeight: '600' }]}>
                 Order: {activeToken.items.map((it) => `${it.qty}× ${it.name}`).join(', ')}
@@ -807,6 +826,16 @@ const styles = StyleSheet.create({
   stepText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
   stepTextOn: { color: colors.text, fontWeight: '700' },
   liveFoot: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  extendBtn: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: colors.vermilionBorder,
+    backgroundColor: colors.vermilionSoft,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  extendBtnText: { color: colors.vermilion, fontSize: 13, fontWeight: '800' },
   qrWrap: { marginTop: 18, alignItems: 'center', gap: 8 },
   qrBox: { backgroundColor: '#fff', padding: 12, borderRadius: 12 },
   qrHint: { color: colors.muted, fontSize: 11.5, textAlign: 'center' },

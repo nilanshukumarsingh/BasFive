@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS tokens (
         CHECK (status IN ('WAITING', 'CALLED', 'COMPLETED', 'SKIPPED')),
     called_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
+    grace_extended BOOLEAN NOT NULL DEFAULT FALSE,
+    grace_until TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
