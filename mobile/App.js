@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import LoginScreen from './src/screens/LoginScreen';
@@ -29,43 +29,82 @@ export default function App() {
     setSelectedShop(null);
   };
 
-  if (booting) {
+  const content = booting ? (
+    <View style={styles.loader}>
+      <ActivityIndicator color="#f2652b" size="large" />
+    </View>
+  ) : !user ? (
+    <LoginScreen onLoggedIn={setUser} />
+  ) : selectedShop ? (
+    <QueueScreen
+      shop={selectedShop}
+      user={user}
+      onUserUpdate={async (updated) => {
+        setUser(updated);
+        await AsyncStorage.setItem('basfive_user', JSON.stringify(updated));
+      }}
+      onBack={() => setSelectedShop(null)}
+    />
+  ) : (
+    <ShopListScreen
+      user={user}
+      onSelectShop={setSelectedShop}
+      onLogout={handleLogout}
+    />
+  );
+
+  // On desktop browsers, render inside a centered phone-width frame so it
+  // never stretches edge-to-edge. On real phones, render native full screen.
+  if (Platform.OS === 'web') {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: '#0f172a',
-          justifyContent: 'center',
-          alignItems: 'center',
-        }}
-      >
-        <ActivityIndicator color="#6366f1" size="large" />
+      <View style={styles.webBackdrop}>
+        <StatusBar style="light" />
+        <View style={styles.webPhoneFrame}>{content}</View>
       </View>
     );
   }
 
   return (
-    <>
+    <View style={styles.nativeRoot}>
       <StatusBar style="light" />
-      {!user ? (
-        <LoginScreen onLoggedIn={setUser} />
-      ) : selectedShop ? (
-        <QueueScreen
-          shop={selectedShop}
-          user={user}
-          onUserUpdate={async (updated) => {
-            setUser(updated);
-            await AsyncStorage.setItem('basfive_user', JSON.stringify(updated));
-          }}
-          onBack={() => setSelectedShop(null)}
-        />
-      ) : (
-        <ShopListScreen
-          user={user}
-          onSelectShop={setSelectedShop}
-          onLogout={handleLogout}
-        />
-      )}
-    </>
+      {content}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  nativeRoot: {
+    flex: 1,
+    backgroundColor: '#0c0d10',
+  },
+  loader: {
+    flex: 1,
+    backgroundColor: '#0c0d10',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  webBackdrop: {
+    flex: 1,
+    minHeight: '100vh',
+    backgroundColor: '#060709',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+  },
+  webPhoneFrame: {
+    width: '100%',
+    maxWidth: 420,
+    minHeight: 760,
+    maxHeight: '92vh',
+    borderRadius: 32,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: '#0c0d10',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 24 },
+    shadowOpacity: 0.65,
+    shadowRadius: 48,
+  },
+});

@@ -104,15 +104,15 @@ export default function LoginScreen({ onLoggedIn }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#0c0d10',
     justifyContent: 'center',
     padding: 20,
   },
   card: {
-    backgroundColor: '#1e293b',
-    borderColor: '#334155',
+    backgroundColor: '#14161b',
+    borderColor: 'rgba(255,255,255,0.1)',
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: 20,
     padding: 24,
   },
   logoImage: {
@@ -141,11 +141,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
-  primaryBtn: { backgroundColor: '#6366f1' },
+  primaryBtn: { backgroundColor: '#f2652b' },
   demoBtn: {
-    backgroundColor: '#273449',
+    backgroundColor: '#1c1f27',
     borderWidth: 1,
-    borderColor: '#475569',
+    borderColor: 'rgba(255,255,255,0.14)',
     marginTop: 10,
   },
   btnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
