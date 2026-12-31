@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../api';
+import { api, API_BASE } from '../api';
 import { colors } from '../theme';
 
 export default function LoginScreen({ onLoggedIn, onBack }) {
@@ -53,7 +53,7 @@ export default function LoginScreen({ onLoggedIn, onBack }) {
     } catch (err) {
       setError(
         err.response?.data?.error ||
-          'Cannot connect to BasFive API. Start docker compose first.'
+          `Cannot reach API at ${API_BASE}. Check Docker & Wi-Fi firewall (port 5000).`
       );
     } finally {
       setLoading(false);
