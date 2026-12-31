@@ -227,8 +227,13 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
     .join('');
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 34 }}>
-      {/* Always-visible Header with Sign Out shortcut */}
+    <View style={styles.screenRoot}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={{ paddingBottom: 28 }}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Always-visible Header with Sign Out shortcut */}
       <View style={styles.topHeader}>
         <Text style={styles.heading}>Profile &amp; Settings</Text>
         <TouchableOpacity style={styles.topLogoutBtn} onPress={onLogout}>
@@ -479,11 +484,13 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
         <Text style={styles.logoutText}>Sign Out</Text>
       </TouchableOpacity>
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
+  screenRoot: { flex: 1, backgroundColor: colors.bg, paddingTop: SAFE_TOP },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18 },
   topHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

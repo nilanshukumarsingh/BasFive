@@ -8,7 +8,8 @@ export const SAFE_TOP =
     ? 52
     : 22;
 
-export const SAFE_BOTTOM = Platform.OS === 'ios' ? 28 : 20;
+export const SAFE_BOTTOM =
+  Platform.OS === 'android' ? 42 : Platform.OS === 'ios' ? 28 : 16;
 
 // Single source of truth for BasFive mobile design tokens
 export const colors = {

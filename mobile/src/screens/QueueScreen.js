@@ -44,15 +44,15 @@ function parseServices(text = '') {
         mins: minsMatch ? Number(minsMatch[1]) : null,
       };
     })
-    .filter((s) => s.name)
-    .slice(0, 6);
+    .filter((s) => s.name);
 }
 
 export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged, onBack }) {
   const [activeToken, setActiveToken] = useState(null);
   const [analytics, setAnalytics] = useState([]);
   const [selectedBarIdx, setSelectedBarIdx] = useState(null);
-  const [selectedServices, setSelectedServices] = useState([]);
+  const [cart, setCart] = useState({}); // { [serviceName]: quantity }
+  const [menuSearch, setMenuSearch] = useState('');
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -78,18 +78,37 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     [shop.servicesAndPolicy]
   );
 
-  const toggleService = (name) => {
-    setSelectedServices((prev) =>
-      prev.includes(name) ? prev.filter((s) => s !== name) : [...prev, name]
-    );
+  const changeQty = (name, delta) => {
+    setCart((prev) => {
+      const nextQty = (prev[name] || 0) + delta;
+      if (nextQty <= 0) {
+        const { [name]: _, ...rest } = prev;
+        return rest;
+      }
+      return { ...prev, [name]: nextQty };
+    });
   };
 
+  const filteredServices = useMemo(() => {
+    const q = menuSearch.trim().toLowerCase();
+    if (!q) return services;
+    return services.filter((s) => s.name.toLowerCase().includes(q));
+  }, [services, menuSearch]);
+
   const selectedTotals = useMemo(() => {
-    const picked = services.filter((s) => selectedServices.includes(s.name));
-    const price = picked.reduce((sum, s) => sum + (s.price || 0), 0);
-    const mins = picked.reduce((sum, s) => sum + (s.mins || 0), 0);
-    return { count: picked.length, price, mins };
-  }, [services, selectedServices]);
+    let count = 0;
+    let price = 0;
+    let mins = 0;
+    for (const s of services) {
+      const qty = cart[s.name] || 0;
+      if (qty > 0) {
+        count += qty;
+        price += (s.price || 0) * qty;
+        mins += (s.mins || 0) * qty;
+      }
+    }
+    return { count, price, mins };
+  }, [services, cart]);
 
   const fetchMyToken = useCallback(async () => {
     try {
@@ -335,34 +354,65 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               <Text style={styles.sectionTitle}>Menu</Text>
               <Text style={styles.sectionHint}>
                 {selectedTotals.count > 0
-                  ? `${selectedTotals.count} selected · Est. ₹${selectedTotals.price}`
-                  : 'Tap to estimate'}
+                  ? `${selectedTotals.count} added · Est. ₹${selectedTotals.price}`
+                  : `${services.length} options`}
               </Text>
             </View>
 
-            {services.map((svc, idx) => {
-              const checked = selectedServices.includes(svc.name);
-              const isLast = idx === services.length - 1;
+            {services.length > 4 ? (
+              <TextInput
+                style={styles.menuSearch}
+                value={menuSearch}
+                onChangeText={setMenuSearch}
+                placeholder="Filter menu items..."
+                placeholderTextColor="#64748b"
+              />
+            ) : null}
+
+            {filteredServices.map((svc, idx) => {
+              const qty = cart[svc.name] || 0;
+              const isLast = idx === filteredServices.length - 1;
               return (
-                <TouchableOpacity
+                <View
                   key={svc.raw}
                   style={[styles.menuRow, isLast && { borderBottomWidth: 0 }]}
-                  activeOpacity={0.7}
-                  onPress={() => toggleService(svc.name)}
                 >
-                  <View style={[styles.tick, checked && styles.tickOn]}>
-                    <Text style={styles.tickMark}>{checked ? '✓' : ''}</Text>
-                  </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.menuName, checked && { color: colors.text }]}>
+                    <Text style={[styles.menuName, qty > 0 && { color: colors.text }]}>
                       {svc.name}
                     </Text>
-                    {svc.mins ? <Text style={styles.menuMeta}>{svc.mins} mins</Text> : null}
+                    <Text style={styles.menuMeta}>
+                      {svc.price !== null ? `₹${svc.price}` : 'Quote'}
+                      {svc.mins ? ` · ${svc.mins} mins` : ''}
+                    </Text>
                   </View>
-                  <Text style={[styles.menuPrice, checked && { color: colors.vermilion }]}>
-                    {svc.price !== null ? `₹${svc.price}` : 'Quote'}
-                  </Text>
-                </TouchableOpacity>
+
+                  {qty === 0 ? (
+                    <TouchableOpacity
+                      style={styles.addBtn}
+                      activeOpacity={0.8}
+                      onPress={() => changeQty(svc.name, 1)}
+                    >
+                      <Text style={styles.addBtnText}>Add +</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.stepperCtrl}>
+                      <TouchableOpacity
+                        style={styles.stepAct}
+                        onPress={() => changeQty(svc.name, -1)}
+                      >
+                        <Text style={styles.stepActText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.stepQty}>{qty}</Text>
+                      <TouchableOpacity
+                        style={styles.stepAct}
+                        onPress={() => changeQty(svc.name, 1)}
+                      >
+                        <Text style={styles.stepActText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
               );
             })}
           </View>
@@ -631,9 +681,22 @@ const styles = StyleSheet.create({
     paddingTop: SAFE_TOP,
     paddingBottom: 12,
   },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  backGlyph: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  backLabel: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  backBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  backGlyph: {
+    color: colors.text,
+    fontSize: 18,
+    lineHeight: 20,
+    fontWeight: '700',
+    includeFontPadding: false,
+    marginTop: -1,
+  },
+  backLabel: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '600',
+    includeFontPadding: false,
+  },
   aiTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -723,6 +786,36 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
   sectionHint: { color: colors.muted, fontSize: 12, fontWeight: '600' },
 
+  menuSearch: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: colors.text,
+    fontSize: 13.5,
+    marginBottom: 8,
+  },
+  addBtn: {
+    borderWidth: 1,
+    borderColor: colors.vermilionBorder,
+    backgroundColor: colors.vermilionSoft,
+    borderRadius: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  addBtnText: { color: colors.vermilion, fontSize: 12.5, fontWeight: '800' },
+  stepperCtrl: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.vermilion,
+    borderRadius: 9,
+    overflow: 'hidden',
+  },
+  stepAct: { paddingHorizontal: 11, paddingVertical: 5 },
+  stepActText: { color: '#fff', fontSize: 15, fontWeight: '900', includeFontPadding: false },
+  stepQty: { color: '#fff', fontSize: 13, fontWeight: '800', minWidth: 18, textAlign: 'center' },
   /* Menu Rows (Zero Box Clutter) */
   menuRow: {
     flexDirection: 'row',
