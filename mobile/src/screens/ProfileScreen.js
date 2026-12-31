@@ -17,8 +17,8 @@ import { SAFE_TOP } from '../theme';
 
 const QUICK_TOPUP = [50, 100, 200, 500];
 
-export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLogout }) {
-  const { palette } = useAppTheme();
+export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onOpenSupport, onLogout }) {
+  const { mode, palette, toggleTheme } = useAppTheme();
   const colors = palette;
   const styles = useMemo(() => createStyles(palette), [palette]);
   const [syncing, setSyncing] = useState(false);
@@ -136,11 +136,14 @@ export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLo
       <View style={styles.topBar}>
         <Text style={styles.heading}>Profile</Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity style={styles.settingsBtn} onPress={toggleTheme}>
+            <Text style={{ fontSize: 13.5 }}>{mode === 'dark' ? '☀' : '☾'}</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.settingsBtn} onPress={onOpenSettings}>
             <Text style={styles.settingsText}>Settings</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.logoutBtn} onPress={onLogout}>
-            <Text style={styles.logoutText}>Sign Out</Text>
+            <Text style={styles.logoutText}>Out</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -183,6 +186,53 @@ export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLo
         {uploadingPhoto ? <ActivityIndicator color={colors.vermilion} style={{ marginBottom: 8 }} /> : null}
         {photoMsg ? <Text style={styles.okMsg}>{photoMsg}</Text> : null}
 
+        {/* Open Hero Stats Strip (Visits · Time Saved · Refunds) */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border, marginTop: 4 }}>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={{ color: colors.text, fontSize: 20, fontWeight: '900' }}>
+              {ledger.filter((tx) => tx.type === 'REFUND').length}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>
+              VISITS
+            </Text>
+          </View>
+          <View style={{ width: 1, height: 28, backgroundColor: colors.border }} />
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={{ color: colors.vermilion, fontSize: 20, fontWeight: '900' }}>
+              {ledger.filter((tx) => tx.type === 'REFUND').length * 15}m
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>
+              TIME SAVED
+            </Text>
+          </View>
+          <View style={{ width: 1, height: 28, backgroundColor: colors.border }} />
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={{ color: colors.emerald, fontSize: 20, fontWeight: '900' }}>
+              ₹{ledger.filter((tx) => tx.type === 'REFUND').reduce((s, tx) => s + Number(tx.amount || 0), 0)}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 9.5, fontWeight: '800', letterSpacing: 1, marginTop: 2 }}>
+              REFUNDED
+            </Text>
+          </View>
+        </View>
+
+        {/* Quick Links (Help & Support + Preferences) */}
+        {onOpenSupport ? (
+          <View style={{ borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <TouchableOpacity
+              style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 15 }}
+              activeOpacity={0.75}
+              onPress={onOpenSupport}
+            >
+              <View>
+                <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '700' }}>Help &amp; Support</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, marginTop: 1 }}>FAQs, refunds &amp; report an issue</Text>
+              </View>
+              <Text style={{ color: colors.vermilion, fontSize: 16, fontWeight: '800' }}>→</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {/* Wallet & Custom Money Top-Up */}
         <View style={styles.section}>
           <View style={styles.secHead}>
@@ -222,7 +272,7 @@ export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLo
               onChangeText={setTopupAmount}
               keyboardType="numeric"
               placeholder="Custom ₹10–5000"
-              placeholderTextColor="#64748b"
+              placeholderTextColor={colors.muted}
             />
             <TouchableOpacity
               style={styles.addMoneyBtn}

@@ -18,7 +18,7 @@ import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const PREFS_KEY = 'basfive_notify_prefs';
 
-export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout }) {
+export default function SettingsScreen({ user, onUserUpdate, onBack, onOpenSupport, onLogout }) {
   const { mode, palette, toggleTheme } = useAppTheme();
   const colors = palette;
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -318,6 +318,17 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Text style={styles.ruleVal}>1 token / shop</Text>
           </View>
         </View>
+
+        {onOpenSupport ? (
+          <TouchableOpacity
+            style={[styles.ruleRow, { borderTopWidth: 1, borderTopColor: colors.border, borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 14, marginBottom: 14 }]}
+            activeOpacity={0.75}
+            onPress={onOpenSupport}
+          >
+            <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '700' }}>Help &amp; Support</Text>
+            <Text style={{ color: colors.vermilion, fontSize: 14, fontWeight: '800' }}>FAQs &amp; Contact →</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <TouchableOpacity style={styles.signOutBtn} activeOpacity={0.85} onPress={onLogout}>
           <Text style={styles.signOutText}>Sign Out</Text>

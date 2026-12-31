@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api';
+import { SkeletonList } from '../components/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
 import { SAFE_TOP } from '../theme';
 
@@ -190,7 +191,7 @@ export default function ActivityScreen({ activeTokens = [] }) {
 
         {/* Day-Grouped Vertical Timeline */}
         {loading ? (
-          <ActivityIndicator color={palette.vermilion} style={{ marginTop: 36 }} />
+          <SkeletonList count={5} showThumb={false} />
         ) : grouped.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>Nothing here yet</Text>

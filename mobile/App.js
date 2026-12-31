@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from './src/api';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import BottomTabBar from './src/components/BottomTabBar';
+import FloatingTokenPill from './src/components/FloatingTokenPill';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import ShopListScreen from './src/screens/ShopListScreen';
@@ -18,6 +19,8 @@ import MyTokensScreen from './src/screens/MyTokensScreen';
 import ActivityScreen from './src/screens/ActivityScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import SupportScreen from './src/screens/SupportScreen';
+import VendorMobileScreen from './src/screens/VendorMobileScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
 function AppContent() {
@@ -25,8 +28,9 @@ function AppContent() {
   const [booting, setBooting] = useState(true);
   const [showWelcome, setShowWelcome] = useState(true);
   const [user, setUser] = useState(null);
-  const [activeTab, setActiveTab] = useState('discover'); // 'discover' | 'tokens' | 'profile'
+  const [activeTab, setActiveTab] = useState('discover'); // 'discover' | 'tokens' | 'activity' | 'profile'
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const [selectedShop, setSelectedShop] = useState(null);
   const [activeTokens, setActiveTokens] = useState([]);
   const { width } = useWindowDimensions();
@@ -82,6 +86,7 @@ function AppContent() {
     setUser(null);
     setSelectedShop(null);
     setSettingsOpen(false);
+    setSupportOpen(false);
     setActiveTab('discover');
     setShowWelcome(true);
   };
@@ -99,12 +104,31 @@ function AppContent() {
     ) : (
       <LoginScreen onLoggedIn={setUser} onBack={() => setShowWelcome(true)} />
     );
+  } else if (supportOpen) {
+    body = (
+      <SupportScreen
+        user={user}
+        onBack={() => setSupportOpen(false)}
+      />
+    );
   } else if (settingsOpen) {
     body = (
       <SettingsScreen
         user={user}
         onUserUpdate={handleUserUpdate}
+        onOpenSupport={() => {
+          setSettingsOpen(false);
+          setSupportOpen(true);
+        }}
         onBack={() => setSettingsOpen(false)}
+        onLogout={handleLogout}
+      />
+    );
+  } else if (user.role === 'VENDOR') {
+    body = (
+      <VendorMobileScreen
+        user={user}
+        onOpenSettings={() => setSettingsOpen(true)}
         onLogout={handleLogout}
       />
     );
@@ -137,10 +161,25 @@ function AppContent() {
               user={user}
               onUserUpdate={handleUserUpdate}
               onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSupport={() => setSupportOpen(true)}
               onLogout={handleLogout}
             />
           )}
         </View>
+        {activeTokens[0] ? (
+          <FloatingTokenPill
+            token={activeTokens[0]}
+            onPress={(tok) =>
+              setSelectedShop({
+                id: tok.shopId,
+                name: tok.shopName,
+                category: 'Shop',
+                avgServiceMins: tok.avgServiceMins || 10,
+                depositAmount: tok.depositAmount || 20,
+              })
+            }
+          />
+        ) : null}
         <BottomTabBar
           activeTab={activeTab}
           activeCount={activeTokens.length}

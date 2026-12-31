@@ -10,7 +10,9 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api';
+import { SkeletonList } from '../components/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
+import { tapLight } from '../utils/haptics';
 import { getShopImage } from '../utils/shopImages';
 import { SAFE_TOP } from '../theme';
 
@@ -169,6 +171,18 @@ export default function MyTokensScreen({ onOpenShop }) {
             <View style={[styles.statusDot, { backgroundColor: meta.dot }]} />
             <Text style={[styles.statusText, { color: meta.fg }]}>{meta.label}</Text>
           </View>
+          <TouchableOpacity
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            onPress={() => {
+              tapLight();
+              openPass(item);
+            }}
+            style={{ marginTop: 4 }}
+          >
+            <Text style={{ color: palette.vermilion, fontSize: 11, fontWeight: '800' }}>
+              Rebook ↻
+            </Text>
+          </TouchableOpacity>
         </View>
       </TouchableOpacity>
     );
@@ -232,7 +246,9 @@ export default function MyTokensScreen({ onOpenShop }) {
       </View>
 
       {loading ? (
-        <ActivityIndicator color={palette.vermilion} style={{ marginTop: 44 }} />
+        <View style={{ paddingHorizontal: 20, paddingTop: 6 }}>
+          <SkeletonList count={4} showThumb />
+        </View>
       ) : (
         <FlatList
           data={filtered}

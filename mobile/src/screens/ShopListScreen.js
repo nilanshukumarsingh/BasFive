@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
+import { SkeletonList } from '../components/Skeleton';
 import { useAppTheme } from '../context/ThemeContext';
 import { getShopImage } from '../utils/shopImages';
 import { haversineKm } from '../utils/eta';
@@ -443,7 +444,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         }
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
+            <SkeletonList count={5} showThumb />
           ) : (
             <View style={styles.emptyBox}>
               <Text style={styles.emptyTitle}>

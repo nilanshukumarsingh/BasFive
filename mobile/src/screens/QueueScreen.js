@@ -3,9 +3,11 @@ import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +20,7 @@ import { api, API_BASE, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
 import { getShopImage } from '../utils/shopImages';
 import { getLeaveCue } from '../utils/eta';
+import { notifySuccess, tapLight, tapMedium } from '../utils/haptics';
 import { useAppTheme } from '../context/ThemeContext';
 import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
@@ -265,6 +268,44 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
       ? chartBars[selectedBarIdx]
       : chartBars[chartBars.length - 1] || null;
 
+  const bestHour = useMemo(() => {
+    if (!chartBars.length) return null;
+    return chartBars.reduce((best, b) =>
+      Number(b.avgWaitMinutes) < Number(best.avgWaitMinutes) ? b : best
+    );
+  }, [chartBars]);
+
+  const openInMaps = () => {
+    tapLight();
+    const query =
+      shop.lat && shop.lng
+        ? `${shop.lat},${shop.lng}`
+        : encodeURIComponent(shop.name);
+    const url =
+      Platform.OS === 'ios'
+        ? `maps://?q=${query}`
+        : `https://www.google.com/maps/search/?api=1&query=${query}`;
+    Linking.openURL(url).catch(() => {});
+  };
+
+  const shareTokenPass = async () => {
+    if (!activeToken) return;
+    tapLight();
+    try {
+      await Share.share({
+        message: `BasFive Token #${activeToken.tokenNumber} at ${shop.name} — ${activeToken.status} (Pos #${activeToken.position}, ~${activeToken.estimatedWaitMins}m wait).`,
+      });
+    } catch {
+      // User dismissed share sheet
+    }
+  };
+
+  const graceTotalSecs = activeToken?.graceExtended ? 480 : 300;
+  const gracePct =
+    activeToken?.status === 'CALLED'
+      ? Math.max(4, Math.min(100, Math.round((countdownSecs / graceTotalSecs) * 100)))
+      : 100;
+
   const stepIndex = !activeToken
     ? -1
     : activeToken.status === 'WAITING'
@@ -346,6 +387,31 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               <Text style={styles.statLbl}>refundable</Text>
             </View>
           </View>
+
+          {/* Distance + Free Open in Maps Action */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 10 }}>
+            <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: '600', flex: 1 }}>
+              {shop.distanceKm !== null && shop.distanceKm !== undefined
+                ? `◎ ${shop.distanceKm < 1 ? `${Math.round(shop.distanceKm * 1000)}m` : `${shop.distanceKm.toFixed(1)} km`} away · ~${shop.walkMins || 5} min walk`
+                : '◎ View exact shop directions'}
+            </Text>
+            <TouchableOpacity
+              onPress={openInMaps}
+              activeOpacity={0.78}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.surface,
+              }}
+            >
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>
+                Open in Maps ↗
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {message ? <Text style={styles.bannerOk}>{message}</Text> : null}
@@ -391,13 +457,48 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 : `Position #${activeToken.position} · ${getLeaveCue({ estimatedWaitMins: activeToken.estimatedWaitMins }).text} · ₹${shop.depositAmount} refunded.`}
             </Text>
 
+            {/* Animated Grace Progress Bar when Called */}
+            {activeToken.status === 'CALLED' ? (
+              <View style={{ height: 5, borderRadius: 99, backgroundColor: colors.borderStrong, marginTop: 10, overflow: 'hidden' }}>
+                <View
+                  style={{
+                    height: '100%',
+                    width: `${gracePct}%`,
+                    borderRadius: 99,
+                    backgroundColor: countdownSecs < 90 ? colors.danger : colors.vermilion,
+                  }}
+                />
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={shareTokenPass}
+              activeOpacity={0.78}
+              style={{
+                marginTop: 10,
+                alignSelf: 'flex-start',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.borderStrong,
+                backgroundColor: colors.surface,
+              }}
+            >
+              <Text style={{ color: colors.text, fontSize: 12, fontWeight: '700' }}>
+                Share Pass ↗
+              </Text>
+            </TouchableOpacity>
+
             {activeToken.status === 'CALLED' && !activeToken.graceExtended ? (
               <TouchableOpacity
                 style={styles.extendBtn}
                 activeOpacity={0.85}
                 onPress={async () => {
+                  tapMedium();
                   try {
                     const { data } = await api.post(`/api/tokens/${activeToken.id}/extend`);
+                    notifySuccess();
                     setMessage(data.message);
                     await fetchMyToken();
                   } catch (err) {
@@ -566,6 +667,27 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 );
               })}
             </View>
+            {/* Smart Best Time to Visit Insight */}
+            {bestHour ? (
+              <View
+                style={{
+                  marginTop: 14,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingVertical: 9,
+                  paddingHorizontal: 12,
+                  borderRadius: 10,
+                  backgroundColor: colors.emeraldSoft,
+                  borderLeftWidth: 3,
+                  borderLeftColor: colors.emerald,
+                }}
+              >
+                <Text style={{ color: colors.emerald, fontSize: 12.5, fontWeight: '700', flex: 1 }}>
+                  Best time to visit: {bestHour.label} (~{bestHour.avgWaitMinutes}m avg wait)
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
