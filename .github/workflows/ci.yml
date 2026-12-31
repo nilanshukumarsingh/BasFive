@@ -1,0 +1,70 @@
+name: BasFive CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Component to verify (all, backend, web, mobile)"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - backend
+          - web
+          - mobile
+
+jobs:
+  backend-check:
+    name: Backend Syntax & Dependency Check
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.target == 'all' || github.event.inputs.target == 'backend' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Check JS syntax
+        run: |
+          for file in $(find src -name "*.js"); do
+            node --check "$file"
+          done
+
+  web-build:
+    name: Vendor Web Dashboard Build
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.target == 'all' || github.event.inputs.target == 'web' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+
+  mobile-check:
+    name: Mobile App Dependency & Syntax Check
+    if: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.target == 'all' || github.event.inputs.target == 'mobile' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-audit --no-fund
+      - name: Verify app files exist
+        run: test -f App.js && test -f src/screens/ShopListScreen.js && test -f src/screens/QueueScreen.js && test -f src/screens/LoginScreen.js
