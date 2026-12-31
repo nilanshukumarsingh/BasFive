@@ -3,10 +3,10 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors, getCategoryTag, getWaitTone } from '../theme';
 
 /**
- * Memoized shop card component so FlatList reconciliation skips re-rendering
- * unchanged cards while search queries or timers update.
+ * Memoized shop card component with wait-time tone badge, category monogram,
+ * and favorite toggle so FlatList reconciliation skips unchanged rows.
  */
-function ShopCard({ shop, onPress }) {
+function ShopCard({ shop, isFavorite = false, onToggleFavorite, onPress }) {
   const tone = getWaitTone(shop.estimatedWaitMins);
   const tag = getCategoryTag(shop.category);
 
@@ -28,18 +28,29 @@ function ShopCard({ shop, onPress }) {
             {shop.category} · Avg {shop.avgServiceMins}m/slot
           </Text>
         </View>
+
+        {onToggleFavorite ? (
+          <TouchableOpacity
+            style={styles.favBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={(e) => {
+              e?.stopPropagation?.();
+              onToggleFavorite(shop.id);
+            }}
+          >
+            <Text style={[styles.favGlyph, isFavorite && styles.favActive]}>
+              {isFavorite ? '♥' : '♡'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+
         <View
           style={[
             styles.statusBadge,
             shop.isOpen ? styles.openBadge : styles.closedBadge,
           ]}
         >
-          <Text
-            style={[
-              styles.statusText,
-              !shop.isOpen && styles.closedText,
-            ]}
-          >
+          <Text style={[styles.statusText, !shop.isOpen && styles.closedText]}>
             {shop.isOpen ? 'OPEN' : 'CLOSED'}
           </Text>
         </View>
@@ -76,7 +87,7 @@ const styles = StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   catAvatar: {
     width: 42,
@@ -99,14 +110,25 @@ const styles = StyleSheet.create({
   },
   name: {
     color: colors.text,
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
     letterSpacing: -0.2,
   },
   category: {
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     marginTop: 2,
+  },
+  favBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+  },
+  favGlyph: {
+    fontSize: 18,
+    color: colors.muted,
+  },
+  favActive: {
+    color: colors.vermilion,
   },
   statusBadge: {
     paddingHorizontal: 8,
@@ -125,7 +147,7 @@ const styles = StyleSheet.create({
   },
   statusText: {
     color: colors.emerald,
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 0.5,
   },

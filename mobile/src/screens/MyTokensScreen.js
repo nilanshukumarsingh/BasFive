@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -20,6 +20,7 @@ const STATUS_META = {
 
 export default function MyTokensScreen({ onOpenShop }) {
   const [tokens, setTokens] = useState([]);
+  const [filter, setFilter] = useState('all'); // 'all' | 'active' | 'past'
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -38,6 +39,21 @@ export default function MyTokensScreen({ onOpenShop }) {
   useEffect(() => {
     loadTokens();
   }, [loadTokens]);
+
+  const stats = useMemo(() => {
+    const refunded = tokens
+      .filter((t) => t.status === 'COMPLETED')
+      .reduce((sum, t) => sum + Number(t.depositAmount || 0), 0);
+    const active = tokens.filter((t) => ['WAITING', 'CALLED'].includes(t.status)).length;
+    const skipped = tokens.filter((t) => t.status === 'SKIPPED').length;
+    return { active, refunded, skipped };
+  }, [tokens]);
+
+  const filtered = useMemo(() => {
+    if (filter === 'active') return tokens.filter((t) => ['WAITING', 'CALLED'].includes(t.status));
+    if (filter === 'past') return tokens.filter((t) => !['WAITING', 'CALLED'].includes(t.status));
+    return tokens;
+  }, [tokens, filter]);
 
   const renderItem = ({ item }) => {
     const meta = STATUS_META[item.status] || STATUS_META.WAITING;
@@ -90,14 +106,49 @@ export default function MyTokensScreen({ onOpenShop }) {
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>My Tokens</Text>
-        <Text style={styles.subtitle}>Active queue passes &amp; recent visits</Text>
+        <Text style={styles.subtitle}>Live queue passes &amp; visit history</Text>
+      </View>
+
+      {/* Summary Stats Strip */}
+      <View style={styles.statsRow}>
+        <View style={styles.statBox}>
+          <Text style={styles.statVal}>{stats.active}</Text>
+          <Text style={styles.statLbl}>Active</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={[styles.statVal, { color: colors.emerald }]}>₹{stats.refunded}</Text>
+          <Text style={styles.statLbl}>Refunded</Text>
+        </View>
+        <View style={styles.statBox}>
+          <Text style={[styles.statVal, { color: colors.muted }]}>{stats.skipped}</Text>
+          <Text style={styles.statLbl}>Skipped</Text>
+        </View>
+      </View>
+
+      {/* Segmented Filter */}
+      <View style={styles.filterTabs}>
+        {[
+          { k: 'all', l: 'All' },
+          { k: 'active', l: 'Active' },
+          { k: 'past', l: 'Past Visits' },
+        ].map((t) => (
+          <TouchableOpacity
+            key={t.k}
+            style={[styles.fTab, filter === t.k && styles.fTabActive]}
+            onPress={() => setFilter(t.k)}
+          >
+            <Text style={[styles.fTabText, filter === t.k && styles.fTabTextActive]}>
+              {t.l}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {loading ? (
         <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
-          data={tokens}
+          data={filtered}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={{ paddingBottom: 24 }}
@@ -113,7 +164,7 @@ export default function MyTokensScreen({ onOpenShop }) {
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyTitle}>No tokens yet</Text>
+              <Text style={styles.emptyTitle}>No tokens here</Text>
               <Text style={styles.emptyBody}>
                 Head to Discover to hold a live queue slot with a ₹20 refundable deposit.
               </Text>
@@ -127,9 +178,34 @@ export default function MyTokensScreen({ onOpenShop }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 28 },
-  header: { marginBottom: 16 },
+  header: { marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
-  subtitle: { color: colors.muted, fontSize: 13, marginTop: 3 },
+  subtitle: { color: colors.muted, fontSize: 13, marginTop: 2 },
+  statsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  statBox: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  statVal: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  statLbl: { color: colors.muted, fontSize: 11, fontWeight: '600', marginTop: 2 },
+  filterTabs: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: 11,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  fTab: { flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center' },
+  fTabActive: { backgroundColor: colors.surface2 },
+  fTabText: { color: colors.muted, fontSize: 12.5, fontWeight: '700' },
+  fTabTextActive: { color: colors.text },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -138,33 +214,11 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
   },
-  cardActive: {
-    borderColor: colors.vermilionBorder,
-    backgroundColor: '#171516',
-  },
-  rowTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  tokenNo: {
-    color: colors.text,
-    fontSize: 26,
-    fontWeight: '800',
-    letterSpacing: -1,
-  },
-  badge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
+  cardActive: { borderColor: colors.vermilionBorder, backgroundColor: '#171516' },
+  rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  tokenNo: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -1 },
+  badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   shopName: { color: colors.text, fontSize: 16, fontWeight: '700' },
   sub: { color: colors.muted, fontSize: 12.5, marginTop: 4 },
   emptyBox: {
@@ -174,14 +228,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 28,
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 20,
   },
   emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  emptyBody: {
-    color: colors.muted,
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 19,
-  },
+  emptyBody: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 6, lineHeight: 19 },
 });

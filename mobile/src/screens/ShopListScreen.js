@@ -10,14 +10,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
 import { colors } from '../theme';
 
-const CATEGORIES = ['All', 'Salon', 'Clinic', 'Canteen', 'Repair'];
+const CATEGORIES = ['All', 'Saved', 'Salon', 'Clinic', 'Canteen', 'Repair'];
+const FAV_KEY = 'basfive_favorite_shops';
 
 export default function ShopListScreen({ user, activeTokens = [], onSelectShop }) {
   const [shops, setShops] = useState([]);
+  const [favorites, setFavorites] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [sortByWait, setSortByWait] = useState(true);
@@ -37,16 +40,40 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   }, []);
 
   useEffect(() => {
+    AsyncStorage.getItem(FAV_KEY).then((raw) => {
+      if (raw) {
+        try {
+          setFavorites(JSON.parse(raw));
+        } catch {
+          // Ignore malformed cache
+        }
+      }
+    });
     loadShops();
   }, [loadShops]);
+
+  const toggleFavorite = useCallback((shopId) => {
+    setFavorites((prev) => {
+      const next = prev.includes(shopId)
+        ? prev.filter((id) => id !== shopId)
+        : [...prev, shopId];
+      AsyncStorage.setItem(FAV_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
 
   // useMemo avoids re-filtering and re-sorting on unrelated renders
   const filteredShops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matches = shops.filter((shop) => {
-      const catOk =
-        category === 'All' || shop.category.toLowerCase() === category.toLowerCase();
-      if (!catOk) return false;
+      if (category === 'Saved' && !favorites.includes(shop.id)) return false;
+      if (
+        category !== 'All' &&
+        category !== 'Saved' &&
+        shop.category.toLowerCase() !== category.toLowerCase()
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         shop.name.toLowerCase().includes(q) ||
@@ -55,10 +82,18 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
       );
     });
 
-    return [...matches].sort((a, b) =>
-      sortByWait ? a.estimatedWaitMins - b.estimatedWaitMins : a.name.localeCompare(b.name)
-    );
-  }, [shops, searchQuery, category, sortByWait]);
+    return [...matches].sort((a, b) => {
+      // Pin favorites slightly higher when viewing All
+      if (category === 'All') {
+        const fa = favorites.includes(a.id) ? 0 : 1;
+        const fb = favorites.includes(b.id) ? 0 : 1;
+        if (fa !== fb) return fa - fb;
+      }
+      return sortByWait
+        ? a.estimatedWaitMins - b.estimatedWaitMins
+        : a.name.localeCompare(b.name);
+    });
+  }, [shops, favorites, searchQuery, category, sortByWait]);
 
   const handleSelectShop = useCallback(
     (shop) => {
@@ -68,11 +103,19 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   );
 
   const renderItem = useCallback(
-    ({ item }) => <ShopCard shop={item} onPress={handleSelectShop} />,
-    [handleSelectShop]
+    ({ item }) => (
+      <ShopCard
+        shop={item}
+        isFavorite={favorites.includes(item.id)}
+        onToggleFavorite={toggleFavorite}
+        onPress={handleSelectShop}
+      />
+    ),
+    [favorites, toggleFavorite, handleSelectShop]
   );
 
   const liveToken = activeTokens[0] || null;
+  const openCount = useMemo(() => shops.filter((s) => s.isOpen).length, [shops]);
 
   return (
     <View style={styles.container}>
@@ -80,7 +123,9 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
       <View style={styles.header}>
         <View>
           <Text style={styles.greeting}>Hi, {user.name.split(' ')[0]}</Text>
-          <Text style={styles.subtitle}>Where are you headed?</Text>
+          <Text style={styles.subtitle}>
+            {openCount > 0 ? `${openCount} shops open right now` : 'Where are you headed?'}
+          </Text>
         </View>
         <View style={styles.walletPill}>
           <Text style={styles.walletText}>₹{Number(user.walletBalance).toFixed(0)}</Text>
@@ -128,7 +173,11 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
 
       {/* Horizontal Category Filter Chips */}
       <View style={{ marginBottom: 10 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+        >
           {CATEGORIES.map((cat) => (
             <TouchableOpacity
               key={cat}
@@ -136,7 +185,11 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
               onPress={() => setCategory(cat)}
             >
               <Text style={[styles.chipText, category === cat && styles.chipTextActive]}>
-                {cat}
+                {cat === 'Saved' && favorites.length > 0
+                  ? `♥ Saved (${favorites.length})`
+                  : cat === 'Saved'
+                  ? '♥ Saved'
+                  : cat}
               </Text>
             </TouchableOpacity>
           ))}
@@ -183,8 +236,14 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
           }
           ListEmptyComponent={
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyTitle}>No matching shops</Text>
-              <Text style={styles.emptySub}>Try clearing filters or another keyword.</Text>
+              <Text style={styles.emptyTitle}>
+                {category === 'Saved' ? 'No saved shops yet' : 'No matching shops'}
+              </Text>
+              <Text style={styles.emptySub}>
+                {category === 'Saved'
+                  ? 'Tap ♡ on any shop card to pin it here for quick booking.'
+                  : 'Try clearing filters or another keyword.'}
+              </Text>
             </View>
           }
         />
@@ -272,5 +331,5 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4 },
+  emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4, textAlign: 'center' },
 });
