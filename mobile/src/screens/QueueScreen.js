@@ -58,7 +58,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const [selectedBarIdx, setSelectedBarIdx] = useState(null);
   const [cart, setCart] = useState({}); // { [serviceName]: quantity }
   const [menuSearch, setMenuSearch] = useState('');
-  const [menuExpanded, setMenuExpanded] = useState(false);
+  const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -101,14 +101,13 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     return services.filter((s) => s.name.toLowerCase().includes(q));
   }, [services, menuSearch]);
 
-  // Keep the page compact when a shop has 10–15+ menu items (show 4 initially)
+  // Keep the main shop page compact (show 4 initially); full menu opens in its own full-screen modal
   const MENU_PREVIEW_LIMIT = 4;
-  const isSearchingMenu = menuSearch.trim().length > 0;
-  const visibleServices = useMemo(() => {
-    if (isSearchingMenu || menuExpanded) return filteredServices;
-    return filteredServices.slice(0, MENU_PREVIEW_LIMIT);
-  }, [filteredServices, isSearchingMenu, menuExpanded]);
-  const hiddenMenuCount = Math.max(0, filteredServices.length - visibleServices.length);
+  const visibleServices = useMemo(
+    () => services.slice(0, MENU_PREVIEW_LIMIT),
+    [services]
+  );
+  const hiddenMenuCount = Math.max(0, services.length - visibleServices.length);
 
   const selectedTotals = useMemo(() => {
     let count = 0;
@@ -447,7 +446,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
 
             {visibleServices.map((svc, idx) => {
               const qty = cart[svc.name] || 0;
-              const isLast = idx === visibleServices.length - 1 && hiddenMenuCount === 0 && !menuExpanded;
+              const isLast = idx === visibleServices.length - 1 && hiddenMenuCount === 0;
               return (
                 <View
                   key={svc.raw}
@@ -492,16 +491,14 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               );
             })}
 
-            {!isSearchingMenu && filteredServices.length > MENU_PREVIEW_LIMIT ? (
+            {services.length > MENU_PREVIEW_LIMIT ? (
               <TouchableOpacity
                 style={styles.showMoreBtn}
                 activeOpacity={0.75}
-                onPress={() => setMenuExpanded((prev) => !prev)}
+                onPress={() => setMenuModalOpen(true)}
               >
                 <Text style={styles.showMoreText}>
-                  {menuExpanded
-                    ? 'Show fewer ↑'
-                    : `Show all ${filteredServices.length} options (+${hiddenMenuCount} more) ↓`}
+                  Show all {services.length} options (+{hiddenMenuCount} more) →
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -611,6 +608,120 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
           </TouchableOpacity>
         </View>
       ) : null}
+
+      {/* Full-Screen Dedicated Menu Page Modal */}
+      <Modal
+        visible={menuModalOpen}
+        animationType="slide"
+        onRequestClose={() => setMenuModalOpen(false)}
+      >
+        <View style={styles.fullMenuRoot}>
+          <View style={styles.fullMenuHeader}>
+            <TouchableOpacity
+              onPress={() => setMenuModalOpen(false)}
+              style={styles.backBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.backGlyph}>←</Text>
+              <Text style={styles.backLabel}>Back</Text>
+            </TouchableOpacity>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={styles.fullMenuTitle}>Full Menu</Text>
+              <Text style={styles.fullMenuSub}>{shop.name}</Text>
+            </View>
+          </View>
+
+          <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
+            <TextInput
+              style={styles.menuSearch}
+              value={menuSearch}
+              onChangeText={setMenuSearch}
+              placeholder={`Search all ${services.length} options...`}
+              placeholderTextColor="#64748b"
+            />
+          </View>
+
+          <ScrollView
+            style={{ flex: 1, paddingHorizontal: 20 }}
+            contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 90 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {filteredServices.map((svc, idx) => {
+              const qty = cart[svc.name] || 0;
+              const isLast = idx === filteredServices.length - 1;
+              return (
+                <View
+                  key={`full-${svc.raw}`}
+                  style={[styles.menuRow, isLast && { borderBottomWidth: 0 }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.menuName, qty > 0 && { color: colors.text }]}>
+                      {svc.name}
+                    </Text>
+                    <Text style={styles.menuMeta}>
+                      {svc.price !== null ? `₹${svc.price}` : 'Quote'}
+                      {svc.mins ? ` · ${svc.mins} mins` : ''}
+                    </Text>
+                  </View>
+
+                  {qty === 0 ? (
+                    <TouchableOpacity
+                      style={styles.addBtn}
+                      activeOpacity={0.8}
+                      onPress={() => changeQty(svc.name, 1)}
+                    >
+                      <Text style={styles.addBtnText}>Add +</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.stepperCtrl}>
+                      <TouchableOpacity
+                        style={styles.stepAct}
+                        onPress={() => changeQty(svc.name, -1)}
+                      >
+                        <Text style={styles.stepActText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.stepQty}>{qty}</Text>
+                      <TouchableOpacity
+                        style={styles.stepAct}
+                        onPress={() => changeQty(svc.name, 1)}
+                      >
+                        <Text style={styles.stepActText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+            {filteredServices.length === 0 ? (
+              <Text style={{ color: colors.muted, textAlign: 'center', marginTop: 36 }}>
+                No matching items found.
+              </Text>
+            ) : null}
+          </ScrollView>
+
+          <View style={styles.stickyBar}>
+            <View>
+              <Text style={styles.stickyPrice}>
+                {selectedTotals.count > 0
+                  ? `${selectedTotals.count} selected · ₹${selectedTotals.price}`
+                  : `${services.length} menu options`}
+              </Text>
+              <Text style={styles.stickySub}>
+                {selectedTotals.mins > 0
+                  ? `Est. ~${selectedTotals.mins} mins total`
+                  : 'Tap Add + to estimate your visit'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.stickyCta}
+              activeOpacity={0.9}
+              onPress={() => setMenuModalOpen(false)}
+            >
+              <Text style={styles.stickyCtaText}>Done →</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Compact Ask AI Bottom Sheet Modal */}
       <Modal
@@ -939,6 +1050,29 @@ const styles = StyleSheet.create({
     color: colors.vermilion,
     fontSize: 13,
     fontWeight: '700',
+  },
+  fullMenuRoot: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    paddingTop: SAFE_TOP,
+  },
+  fullMenuHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  fullMenuTitle: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  fullMenuSub: {
+    color: colors.muted,
+    fontSize: 12,
   },
   /* Menu Rows (Zero Box Clutter) */
   menuRow: {
