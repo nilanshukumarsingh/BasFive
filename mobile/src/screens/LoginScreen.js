@@ -11,7 +11,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
 
-export default function LoginScreen({ onLoggedIn }) {
+export default function LoginScreen({ onLoggedIn, onBack }) {
   const [email, setEmail] = useState('customer@basfive.app');
   const [password, setPassword] = useState('demo1234');
   const [loading, setLoading] = useState(false);
@@ -41,6 +41,11 @@ export default function LoginScreen({ onLoggedIn }) {
 
   return (
     <View style={styles.container}>
+      {onBack ? (
+        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <Text style={styles.backText}>← Back</Text>
+        </TouchableOpacity>
+      ) : null}
       <View style={styles.card}>
         <Image
           source={require('../../assets/icon.png')}
@@ -159,4 +164,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   hint: { color: '#64748b', fontSize: 12, textAlign: 'center', marginTop: 12 },
+  backBtn: { position: 'absolute', top: 26, left: 22, paddingVertical: 6, paddingHorizontal: 4 },
+  backText: { color: '#9ca3af', fontSize: 14, fontWeight: '600' },
 });

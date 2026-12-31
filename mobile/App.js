@@ -1,15 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import WelcomeScreen from './src/screens/WelcomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import ShopListScreen from './src/screens/ShopListScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
 export default function App() {
   const [booting, setBooting] = useState(true);
+  const [showWelcome, setShowWelcome] = useState(true);
   const [user, setUser] = useState(null);
   const [selectedShop, setSelectedShop] = useState(null);
+  const { width } = useWindowDimensions();
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
@@ -19,7 +28,10 @@ export default function App() {
     }
     AsyncStorage.getItem('basfive_user')
       .then((raw) => {
-        if (raw) setUser(JSON.parse(raw));
+        if (raw) {
+          setUser(JSON.parse(raw));
+          setShowWelcome(false);
+        }
       })
       .finally(() => setBooting(false));
   }, []);
@@ -32,6 +44,7 @@ export default function App() {
     ]);
     setUser(null);
     setSelectedShop(null);
+    setShowWelcome(true);
   };
 
   const content = booting ? (
@@ -39,7 +52,14 @@ export default function App() {
       <ActivityIndicator color="#f2652b" size="large" />
     </View>
   ) : !user ? (
-    <LoginScreen onLoggedIn={setUser} />
+    showWelcome ? (
+      <WelcomeScreen onContinue={() => setShowWelcome(false)} />
+    ) : (
+      <LoginScreen
+        onLoggedIn={setUser}
+        onBack={() => setShowWelcome(true)}
+      />
+    )
   ) : selectedShop ? (
     <QueueScreen
       shop={selectedShop}
@@ -58,9 +78,9 @@ export default function App() {
     />
   );
 
-  // On desktop browsers, render inside a centered phone-width frame so it
-  // never stretches edge-to-edge. On real phones, render native full screen.
-  if (Platform.OS === 'web') {
+  // Only show the floating phone bezel on wide desktop web viewports.
+  // On mobile emulation (<= 500px) or real iOS/Android devices, fill edge-to-edge cleanly.
+  if (Platform.OS === 'web' && width > 500) {
     return (
       <View style={styles.webBackdrop}>
         <StatusBar style="light" />
@@ -80,6 +100,7 @@ export default function App() {
 const styles = StyleSheet.create({
   nativeRoot: {
     flex: 1,
+    minHeight: Platform.OS === 'web' ? '100vh' : undefined,
     backgroundColor: '#0c0d10',
   },
   loader: {
@@ -100,7 +121,7 @@ const styles = StyleSheet.create({
   webPhoneFrame: {
     width: '100%',
     maxWidth: 420,
-    minHeight: 740,
+    minHeight: 760,
     maxHeight: '92vh',
     borderRadius: 32,
     overflow: 'hidden',
