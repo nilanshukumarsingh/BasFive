@@ -139,7 +139,7 @@ VALUES
      '$2a$10$k.AaYI8lMQUoJamaNKZNcuxnPTxE7RG7Qwbt2thQNYnRtVwCyVVGC', 'CUSTOMER', 300.00)
 ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO shops (id, owner_id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open)
+INSERT INTO shops (id, owner_id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open, lat, lng)
 VALUES
     (
         'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -149,7 +149,9 @@ VALUES
         12,
         20.00,
         'Services: Haircut Rs 150 (15 mins), Beard Styling Rs 100 (10 mins), Haircut + Beard Combo Rs 220 (25 mins), Skin Fade Rs 190 (20 mins), Head Massage Rs 120 (12 mins), Clean Shave Rs 80 (10 mins), Charcoal Facial Rs 350 (25 mins), Hair Wash & Blowdry Rs 90 (10 mins), Hair Spa Rs 450 (30 mins), Global Hair Color Rs 600 (35 mins), Dandruff Treatment Rs 280 (20 mins), Kids Haircut Rs 120 (15 mins). Timings: 10 AM to 9 PM daily. Policy: Rs 20 refundable token deposit is refunded immediately upon check-in. Once your token is CALLED, you have a strict 5-minute grace window to arrive. No-shows after 5 minutes are automatically skipped and the Rs 20 deposit is forfeited.',
-        TRUE
+        TRUE,
+        28.6139,
+        77.2090
     ),
     (
         'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
@@ -159,7 +161,9 @@ VALUES
         10,
         20.00,
         'Services: General Consultation Rs 300 (10 mins), Dental Checkup & Scaling Rs 500 (25 mins), Prescription Renewal Rs 150 (5 mins), Teeth Whitening Rs 1200 (40 mins), Cavity Filling Rs 700 (25 mins), Blood Pressure & Sugar Check Rs 100 (5 mins), Pediatric Checkup Rs 350 (15 mins), Ear & Throat Exam Rs 250 (10 mins), X-Ray Review Rs 200 (10 mins), Dressing & First Aid Rs 180 (10 mins), Vaccination Slot Rs 400 (10 mins), Health Certificate Rs 250 (10 mins). Timings: 9 AM to 1 PM and 4 PM to 8 PM (Closed Sundays). Policy: Bring previous prescriptions. Rs 20 token deposit is refunded at the reception desk upon check-in. 5-minute grace period after token is called before auto-skip.',
-        TRUE
+        TRUE,
+        28.6175,
+        77.2082
     ),
     (
         'cccccccc-cccc-cccc-cccc-cccccccccccc',
@@ -169,7 +173,9 @@ VALUES
         5,
         20.00,
         'Services: Masala Chai Rs 15 (2 mins), Bun Maska Rs 25 (3 mins), Paneer Roll Rs 70 (6 mins), Maggi Classic Rs 45 (5 mins), Cheese Maggi Rs 65 (6 mins), Cold Coffee Rs 60 (3 mins), Mini Thali Rs 90 (5 mins), Egg Bhurji Pav Rs 60 (6 mins), Veg Grilled Sandwich Rs 55 (5 mins), Samosa Plate Rs 30 (2 mins), Chole Bhature Rs 80 (5 mins), Fresh Lime Soda Rs 30 (2 mins). Timings: 7 AM to 11:30 PM. Policy: Show your token screen at Counter 2 to collect food. Deposit is refunded instantly on pickup. Unclaimed orders after 5 minutes move to the back of the queue.',
-        TRUE
+        TRUE,
+        28.6112,
+        77.2131
     ),
     (
         'dddddddd-dddd-dddd-dddd-dddddddddddd',
