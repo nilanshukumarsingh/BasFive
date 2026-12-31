@@ -33,6 +33,8 @@ export default function VendorDashboard({ user, onLogout }) {
   const [gracePeriodMs, setGracePeriodMs] = useState(300000);
   const [busyId, setBusyId] = useState(null);
   const [qrInput, setQrInput] = useState('');
+  const [counterLabel, setCounterLabel] = useState('Counter 1');
+  const [pausedUntil, setPausedUntil] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [lastSynced, setLastSynced] = useState('');
@@ -71,6 +73,7 @@ export default function VendorDashboard({ user, onLogout }) {
       ]);
       setQueue(queueRes.data.queue || []);
       setGracePeriodMs(queueRes.data.gracePeriodMs || 300000);
+      setPausedUntil(queueRes.data.shop?.pausedUntil || null);
       setAnalytics(analyticsRes.data.analytics || []);
       setLastSynced(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     } catch (err) {
@@ -101,11 +104,30 @@ export default function VendorDashboard({ user, onLogout }) {
     return () => clearInterval(tick);
   }, []);
 
+  const handleTogglePause = useCallback(async () => {
+    if (!selectedShopId) return;
+    const isPaused = pausedUntil && new Date(pausedUntil).getTime() > Date.now();
+    setBusyId('pause');
+    try {
+      const { data } = await api.post(`/api/shops/${selectedShopId}/pause`, {
+        minutes: isPaused ? 0 : 15,
+        reason: 'Short break',
+      });
+      setPausedUntil(data.pausedUntil);
+      notify('ok', data.message);
+      await fetchDashboardData();
+    } catch (err) {
+      notify('err', err.response?.data?.error || 'Could not update pause state');
+    } finally {
+      setBusyId(null);
+    }
+  }, [selectedShopId, pausedUntil, fetchDashboardData, notify]);
+
   const handleCallToken = useCallback(
     async (tokenId) => {
       setBusyId(tokenId);
       try {
-        const { data } = await api.post(`/api/tokens/${tokenId}/call`);
+        const { data } = await api.post(`/api/tokens/${tokenId}/call`, { counterLabel });
         notify('ok', data.message);
         await fetchDashboardData();
       } catch (err) {
@@ -114,7 +136,7 @@ export default function VendorDashboard({ user, onLogout }) {
         setBusyId(null);
       }
     },
-    [fetchDashboardData, notify]
+    [counterLabel, fetchDashboardData, notify]
   );
 
   const handleQrCheckIn = useCallback(
@@ -229,14 +251,37 @@ export default function VendorDashboard({ user, onLogout }) {
                 : 'Select a shop to manage its live queue.'}
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!nextWaiting || busyId !== null}
-            onClick={() => nextWaiting && handleCallToken(nextWaiting.id)}
-          >
-            {nextWaiting ? `Call next token (#${nextWaiting.tokenNumber})` : 'No waiting tokens'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select
+              className="select"
+              style={{ width: 'auto', padding: '8px 10px' }}
+              value={counterLabel}
+              onChange={(e) => setCounterLabel(e.target.value)}
+            >
+              <option value="Counter 1">Counter 1</option>
+              <option value="Counter 2">Counter 2</option>
+              <option value="Chair 1">Chair 1</option>
+              <option value="Chair 2">Chair 2</option>
+            </select>
+            <button
+              type="button"
+              className="btn btn-amber btn-sm"
+              disabled={busyId === 'pause'}
+              onClick={handleTogglePause}
+            >
+              {pausedUntil && new Date(pausedUntil).getTime() > nowMs
+                ? 'Resume Queue'
+                : 'Pause 15m'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!nextWaiting || busyId !== null}
+              onClick={() => nextWaiting && handleCallToken(nextWaiting.id)}
+            >
+              {nextWaiting ? `Call next (#${nextWaiting.tokenNumber})` : 'No waiting tokens'}
+            </button>
+          </div>
         </div>
 
         {feedback && (

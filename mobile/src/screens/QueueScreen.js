@@ -364,7 +364,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
 
             <Text style={styles.liveFoot}>
               {activeToken.status === 'CALLED'
-                ? 'Head to the counter before the grace timer expires.'
+                ? `Head to ${activeToken.counterLabel || 'Counter 1'} before the grace timer expires.`
                 : `Position #${activeToken.position} · ₹${shop.depositAmount} refunded on check-in.`}
             </Text>
 

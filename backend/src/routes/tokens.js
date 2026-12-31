@@ -253,7 +253,7 @@ router.get('/mine', authenticate, async (req, res) => {
 
     const resTokens = await query(
       `SELECT t.id, t.shop_id, t.token_number, t.status, t.called_at, t.completed_at, t.created_at,
-              t.grace_extended, t.grace_until,
+              t.grace_extended, t.grace_until, t.counter_label,
               s.name AS shop_name, s.avg_service_mins, s.deposit_amount,
               (
                 SELECT COUNT(*)::int
@@ -293,6 +293,7 @@ router.get('/mine', authenticate, async (req, res) => {
       completedAt: row.completed_at,
       graceExtended: Boolean(row.grace_extended),
       graceUntil: row.grace_until,
+      counterLabel: row.counter_label || null,
       createdAt: row.created_at,
       gracePeriodMs: DEFAULT_GRACE_MS,
     }));
@@ -411,13 +412,17 @@ router.post('/checkin-qr', authenticate, requireRole('VENDOR'), async (req, res)
 // Sets status='CALLED', called_at=NOW(), and schedules a 5-min delayed BullMQ no-show job
 router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) => {
   const tokenId = req.params.id;
+  const counterLabel = String(req.body?.counterLabel || 'Counter 1').trim().slice(0, 40);
   try {
     const updateRes = await query(
       `UPDATE tokens
-       SET status = 'CALLED', called_at = NOW(), grace_until = NOW() + ($2::text || ' milliseconds')::interval
+       SET status = 'CALLED',
+           called_at = NOW(),
+           grace_until = NOW() + ($2::text || ' milliseconds')::interval,
+           counter_label = $3
        WHERE id = $1 AND status = 'WAITING'
-       RETURNING id, shop_id, user_id, token_number, status, called_at, grace_until`,
-      [tokenId, DEFAULT_GRACE_MS]
+       RETURNING id, shop_id, user_id, token_number, status, called_at, grace_until, counter_label`,
+      [tokenId, DEFAULT_GRACE_MS, counterLabel]
     );
 
     if (updateRes.rows.length === 0) {

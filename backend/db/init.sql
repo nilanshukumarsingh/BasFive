@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS shops (
     deposit_amount NUMERIC(10, 2) NOT NULL DEFAULT 20.00 CHECK (deposit_amount >= 0),
     services_and_policy TEXT NOT NULL,
     is_open BOOLEAN NOT NULL DEFAULT TRUE,
+    paused_until TIMESTAMPTZ,
+    pause_reason TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -44,6 +46,7 @@ CREATE TABLE IF NOT EXISTS tokens (
     completed_at TIMESTAMPTZ,
     grace_extended BOOLEAN NOT NULL DEFAULT FALSE,
     grace_until TIMESTAMPTZ,
+    counter_label VARCHAR(40),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

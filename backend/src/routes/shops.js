@@ -1,5 +1,7 @@
 const express = require('express');
 const { query } = require('../config/db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { emitShopEvent } = require('../services/socket');
 const { DEFAULT_GRACE_MS } = require('../queues/noShowQueue');
 
 const router = express.Router();
@@ -63,7 +65,7 @@ router.get('/:id/queue', async (req, res) => {
   try {
     const shopId = req.params.id;
     const shopRes = await query(
-      `SELECT id, name, category, avg_service_mins, deposit_amount, is_open
+      `SELECT id, name, category, avg_service_mins, deposit_amount, is_open, paused_until, pause_reason
        FROM shops WHERE id = $1`,
       [shopId]
     );
@@ -72,7 +74,7 @@ router.get('/:id/queue', async (req, res) => {
     }
 
     const queueRes = await query(
-      `SELECT t.id, t.token_number, t.status, t.called_at, t.created_at,
+      `SELECT t.id, t.token_number, t.status, t.called_at, t.created_at, t.counter_label,
               u.name AS customer_name, u.id AS user_id,
               u.phone AS customer_phone, u.avatar_url, u.avatar_verified,
               COALESCE((
@@ -98,12 +100,15 @@ router.get('/:id/queue', async (req, res) => {
         avgServiceMins: shopRes.rows[0].avg_service_mins,
         depositAmount: Number(shopRes.rows[0].deposit_amount),
         isOpen: shopRes.rows[0].is_open,
+        pausedUntil: shopRes.rows[0].paused_until,
+        pauseReason: shopRes.rows[0].pause_reason,
       },
       gracePeriodMs: DEFAULT_GRACE_MS,
       queue: queueRes.rows.map((row) => ({
         id: row.id,
         tokenNumber: row.token_number,
         status: row.status,
+        counterLabel: row.counter_label || null,
         customerName: row.customer_name,
         customerPhone: row.customer_phone || null,
         avatarUrl: row.avatar_url || null,
@@ -120,6 +125,53 @@ router.get('/:id/queue', async (req, res) => {
     }
     console.error('[Shops] queue error:', err);
     return res.status(500).json({ error: 'Failed to fetch queue' });
+  }
+});
+
+// POST /api/shops/:id/pause (VENDOR) - Break mode (minutes: 0 resumes immediately)
+router.post('/:id/pause', authenticate, requireRole('VENDOR'), async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const minutes = Math.max(0, Math.min(180, Number(req.body?.minutes) || 0));
+    const reason = String(req.body?.reason || 'Short break').trim().slice(0, 120);
+
+    const updateRes =
+      minutes > 0
+        ? await query(
+            `UPDATE shops
+             SET paused_until = NOW() + ($2::text || ' minutes')::interval,
+                 pause_reason = $3
+             WHERE id = $1
+             RETURNING id, paused_until, pause_reason`,
+            [shopId, minutes, reason]
+          )
+        : await query(
+            `UPDATE shops
+             SET paused_until = NULL, pause_reason = NULL
+             WHERE id = $1
+             RETURNING id, paused_until, pause_reason`,
+            [shopId]
+          );
+
+    if (updateRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+
+    const row = updateRes.rows[0];
+    emitShopEvent(shopId, 'queue:updated', {
+      type: minutes > 0 ? 'SHOP_PAUSED' : 'SHOP_RESUMED',
+      pausedUntil: row.paused_until,
+      pauseReason: row.pause_reason,
+    });
+
+    return res.json({
+      message: minutes > 0 ? `Queue paused for ${minutes} mins.` : 'Queue resumed!',
+      pausedUntil: row.paused_until,
+      pauseReason: row.pause_reason,
+    });
+  } catch (err) {
+    console.error('[Shops] pause error:', err);
+    return res.status(500).json({ error: 'Failed to toggle pause mode' });
   }
 });
 
