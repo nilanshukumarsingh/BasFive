@@ -32,45 +32,229 @@ const SLIDES = [
   },
 ];
 
-function QueueVisual({ pulseAnim }) {
+function QueueVisual() {
+  const [step, setStep] = useState(0); // 0: #13 active, 1: #14 You next (Leave now), 2: #14 Called!
+  const beaconScale = useRef(new Animated.Value(1)).current;
+  const beaconOpacity = useRef(new Animated.Value(0.8)).current;
+  const rowPulse = useRef(new Animated.Value(1)).current;
+  const progress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    // Pulsing expanding beacon ring on the active queue dot
+    const beaconLoop = Animated.loop(
+      Animated.parallel([
+        Animated.timing(beaconScale, {
+          toValue: 2.3,
+          duration: 1400,
+          useNativeDriver: true,
+        }),
+        Animated.timing(beaconOpacity, {
+          toValue: 0,
+          duration: 1400,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    // Subtle breathing scale on the highlighted row
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(rowPulse, {
+          toValue: 1.022,
+          duration: 950,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rowPulse, {
+          toValue: 1,
+          duration: 950,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    // Smooth advancing progress bar across the active row
+    const barLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(progress, {
+          toValue: 1,
+          duration: 2400,
+          useNativeDriver: false,
+        }),
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: 250,
+          useNativeDriver: false,
+        }),
+      ])
+    );
+
+    const cycle = setInterval(() => {
+      setStep((s) => (s + 1) % 3);
+    }, 2400);
+
+    beaconLoop.start();
+    pulseLoop.start();
+    barLoop.start();
+
+    return () => {
+      beaconLoop.stop();
+      pulseLoop.stop();
+      barLoop.stop();
+      clearInterval(cycle);
+    };
+  }, [beaconScale, beaconOpacity, rowPulse, progress]);
+
+  const rows = [
+    {
+      num: '#12',
+      state: 'done',
+      label: 'Checked in',
+      meta: '✓',
+    },
+    {
+      num: '#13',
+      state: step === 0 ? 'serving' : 'done',
+      label: step === 0 ? 'In chair now' : 'Checked in',
+      meta: step === 0 ? '1m left' : '✓',
+    },
+    {
+      num: '#14',
+      state: step === 2 ? 'called' : 'you',
+      label: step === 2 ? 'You · Called now!' : step === 1 ? 'You · Leave now' : 'You · Next up',
+      meta: step === 2 ? '5:00' : step === 1 ? '2m walk' : '~4m',
+    },
+    {
+      num: '#15',
+      state: 'wait',
+      label: 'Waiting',
+      meta: step === 2 ? '~10m' : '~14m',
+    },
+  ];
+
+  const barWidth = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['18%', '100%'],
+  });
+
   return (
     <View style={styles.visualCanvas}>
-      <Text style={styles.visCaption}>LIVE LINE · FADE &amp; BLADE</Text>
+      <View style={styles.visHeaderRow}>
+        <Text style={styles.visCaption}>LIVE LINE · FADE &amp; BLADE</Text>
+        <View style={styles.visLiveBadge}>
+          <View style={styles.dotYou} />
+          <Text style={styles.visLiveText}>MOVING</Text>
+        </View>
+      </View>
 
       <View style={styles.lane}>
-        <View style={[styles.laneRow, styles.laneDone]}>
-          <View style={styles.dotDone} />
-          <Text style={styles.laneNumDone}>#12</Text>
-          <Text style={styles.laneLabelDone}>Checked in</Text>
-          <Text style={styles.laneMetaDone}>✓</Text>
-        </View>
+        {rows.map((row) => {
+          const isYou = row.state === 'you' || row.state === 'called';
+          const isServing = row.state === 'serving';
+          const isDone = row.state === 'done';
 
-        <View style={styles.laneRow}>
-          <View style={styles.dotNext} />
-          <Text style={styles.laneNum}>#13</Text>
-          <Text style={styles.laneLabel}>In chair now</Text>
-          <Text style={styles.laneMeta}>4m left</Text>
-        </View>
+          const content = (
+            <>
+              <View style={styles.beaconWrap}>
+                {(isYou || isServing) && (
+                  <Animated.View
+                    style={[
+                      styles.beaconRing,
+                      isServing && { borderColor: colors.emerald },
+                      {
+                        opacity: beaconOpacity,
+                        transform: [{ scale: beaconScale }],
+                      },
+                    ]}
+                  />
+                )}
+                <View
+                  style={
+                    isDone
+                      ? styles.dotDone
+                      : isYou
+                      ? styles.dotYou
+                      : isServing
+                      ? styles.dotDone
+                      : styles.dotWait
+                  }
+                />
+              </View>
 
-        <Animated.View
-          style={[
-            styles.laneRow,
-            styles.laneYou,
-            { transform: [{ scale: pulseAnim }] },
-          ]}
-        >
-          <View style={styles.dotYou} />
-          <Text style={styles.laneNumYou}>#14</Text>
-          <Text style={styles.laneLabelYou}>You · Next up</Text>
-          <Text style={styles.laneMetaYou}>Leave now</Text>
-        </Animated.View>
+              <Text
+                style={
+                  isDone
+                    ? styles.laneNumDone
+                    : isYou
+                    ? styles.laneNumYou
+                    : styles.laneNum
+                }
+              >
+                {row.num}
+              </Text>
+              <Text
+                style={
+                  isDone
+                    ? styles.laneLabelDone
+                    : isYou
+                    ? styles.laneLabelYou
+                    : styles.laneLabel
+                }
+              >
+                {row.label}
+              </Text>
+              <Text
+                style={
+                  isDone
+                    ? styles.laneMetaDone
+                    : isYou
+                    ? styles.laneMetaYou
+                    : styles.laneMeta
+                }
+              >
+                {row.meta}
+              </Text>
 
-        <View style={[styles.laneRow, styles.laneFade]}>
-          <View style={styles.dotWait} />
-          <Text style={styles.laneNum}>#15</Text>
-          <Text style={styles.laneLabel}>Waiting</Text>
-          <Text style={styles.laneMeta}>~16m</Text>
-        </View>
+              {(isYou && step >= 1) || isServing ? (
+                <Animated.View
+                  style={[
+                    styles.rowProgress,
+                    isServing && { backgroundColor: colors.emerald },
+                    { width: barWidth },
+                  ]}
+                />
+              ) : null}
+            </>
+          );
+
+          if (isYou) {
+            return (
+              <Animated.View
+                key={row.num}
+                style={[
+                  styles.laneRow,
+                  styles.laneYou,
+                  row.state === 'called' && styles.laneCalled,
+                  { transform: [{ scale: rowPulse }] },
+                ]}
+              >
+                {content}
+              </Animated.View>
+            );
+          }
+
+          return (
+            <View
+              key={row.num}
+              style={[
+                styles.laneRow,
+                isDone && styles.laneDone,
+                row.state === 'wait' && styles.laneFade,
+              ]}
+            >
+              {content}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -148,28 +332,8 @@ export default function WelcomeScreen({ onContinue }) {
   const [index, setIndex] = useState(0);
   const [tickSecs, setTickSecs] = useState(292);
   const scrollRef = useRef(null);
-  const pulseAnim = useRef(new Animated.Value(1)).current;
   const { width: winWidth } = useWindowDimensions();
   const pageWidth = Math.min(winWidth, 420);
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.025,
-          duration: 1100,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1100,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulseAnim]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -225,7 +389,7 @@ export default function WelcomeScreen({ onContinue }) {
         {SLIDES.map((slide) => (
           <View key={slide.key} style={[styles.slidePage, { width: pageWidth }]}>
             {slide.key === 'queue' ? (
-              <QueueVisual pulseAnim={pulseAnim} />
+              <QueueVisual />
             ) : slide.key === 'timer' ? (
               <TimerVisual tickSecs={tickSecs} />
             ) : (
@@ -310,9 +474,57 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
 
+  visHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  visLiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.vermilionSoft,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  visLiveText: {
+    color: colors.vermilion,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  beaconWrap: {
+    width: 14,
+    height: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  beaconRing: {
+    position: 'absolute',
+    width: 10,
+    height: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: colors.vermilion,
+  },
+  rowProgress: {
+    position: 'absolute',
+    left: 0,
+    bottom: 0,
+    height: 2.5,
+    backgroundColor: colors.vermilion,
+    borderBottomLeftRadius: 14,
+  },
+  laneCalled: {
+    borderColor: '#ff7d47',
+    backgroundColor: 'rgba(242,101,43,0.2)',
+  },
   /* Slide 1: Live Queue Lane */
   lane: { gap: 10 },
   laneRow: {
+    position: 'relative',
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
