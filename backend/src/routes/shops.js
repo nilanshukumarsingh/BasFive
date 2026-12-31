@@ -73,7 +73,8 @@ router.get('/:id/queue', async (req, res) => {
 
     const queueRes = await query(
       `SELECT t.id, t.token_number, t.status, t.called_at, t.created_at,
-              u.name AS customer_name, u.id AS user_id
+              u.name AS customer_name, u.id AS user_id,
+              u.phone AS customer_phone, u.avatar_url, u.avatar_verified
        FROM tokens t
        JOIN users u ON u.id = t.user_id
        WHERE t.shop_id = $1
@@ -99,6 +100,9 @@ router.get('/:id/queue', async (req, res) => {
         tokenNumber: row.token_number,
         status: row.status,
         customerName: row.customer_name,
+        customerPhone: row.customer_phone || null,
+        avatarUrl: row.avatar_url || null,
+        avatarVerified: Boolean(row.avatar_verified),
         userId: row.user_id,
         calledAt: row.called_at,
         createdAt: row.created_at,
@@ -232,12 +236,16 @@ router.post('/:id/ask', async (req, res) => {
     let answer = null;
     let source = 'offline-rag-fallback';
 
+    // Support temporary user-provided Gemini key via X-Gemini-Key header (never saved/logged)
+    const userGeminiKey = (req.headers['x-gemini-key'] || '').toString().trim();
+    const activeGeminiKey = userGeminiKey || process.env.GEMINI_API_KEY;
+
     // Optional Gemini API call
-    if (!answer && process.env.GEMINI_API_KEY) {
+    if (!answer && activeGeminiKey) {
       try {
         const geminiRes = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-            process.env.GEMINI_API_KEY
+            activeGeminiKey
           )}`,
           {
             method: 'POST',

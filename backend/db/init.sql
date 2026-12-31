@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role VARCHAR(20) NOT NULL CHECK (role IN ('CUSTOMER', 'VENDOR')),
     wallet_balance NUMERIC(10, 2) NOT NULL DEFAULT 500.00 CHECK (wallet_balance >= 0),
+    phone VARCHAR(20),
+    avatar_url TEXT,
+    avatar_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    email_alerts_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     refresh_token_hash TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

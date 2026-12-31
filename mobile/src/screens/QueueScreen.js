@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { api, generateIdempotencyKey } from '../api';
+import { getGeminiKey } from '../utils/aiKeyStore';
 import { colors, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
@@ -129,7 +130,13 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     setAsking(true);
     setChat((prev) => [...prev, { role: 'user', text: q }]);
     try {
-      const { data } = await api.post(`/api/shops/${shop.id}/ask`, { question: q });
+      const { key: userGeminiKey } = await getGeminiKey();
+      const headers = userGeminiKey ? { 'X-Gemini-Key': userGeminiKey } : {};
+      const { data } = await api.post(
+        `/api/shops/${shop.id}/ask`,
+        { question: q },
+        { headers }
+      );
       setChat((prev) => [
         ...prev,
         { role: 'ai', text: data.answer, source: data.source },

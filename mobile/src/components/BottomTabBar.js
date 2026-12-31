@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors } from '../theme';
+import { colors, SAFE_BOTTOM } from '../theme';
 
 const TABS = [
   { key: 'discover', label: 'Discover', glyph: '◎' },
@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: 10,
-    paddingBottom: 14,
+    paddingBottom: SAFE_BOTTOM,
     paddingHorizontal: 10,
   },
   tab: {

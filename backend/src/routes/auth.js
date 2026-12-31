@@ -31,6 +31,11 @@ function sanitizeUser(user) {
     email: user.email,
     role: user.role,
     walletBalance: Number(user.wallet_balance),
+    phone: user.phone || '',
+    avatarUrl: user.avatar_url || null,
+    avatarVerified: Boolean(user.avatar_verified),
+    emailAlertsEnabled:
+      typeof user.email_alerts_enabled === 'boolean' ? user.email_alerts_enabled : true,
     createdAt: user.created_at,
   };
 }
@@ -62,7 +67,7 @@ router.post('/register', async (req, res) => {
     const insertRes = await query(
       `INSERT INTO users (name, email, password_hash, role, wallet_balance)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, name, email, role, wallet_balance, created_at`,
+       RETURNING id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at`,
       [String(name).trim(), normalizedEmail, passwordHash, role, startingBalance]
     );
 
@@ -96,7 +101,7 @@ router.post('/login', async (req, res) => {
 
     const normalizedEmail = String(email).trim().toLowerCase();
     const userRes = await query(
-      `SELECT id, name, email, password_hash, role, wallet_balance, created_at
+      `SELECT id, name, email, password_hash, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at
        FROM users
        WHERE email = $1`,
       [normalizedEmail]
@@ -147,7 +152,7 @@ router.post('/refresh', async (req, res) => {
     }
 
     const userRes = await query(
-      `SELECT id, name, email, role, wallet_balance, refresh_token_hash, created_at
+      `SELECT id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, refresh_token_hash, created_at
        FROM users
        WHERE id = $1`,
       [payload.userId]
@@ -184,11 +189,11 @@ router.post('/refresh', async (req, res) => {
   }
 });
 
-// GET /api/auth/me (Convenience endpoint to fetch live wallet balance)
+// GET /api/auth/me (Convenience endpoint to fetch live wallet balance & profile)
 router.get('/me', authenticate, async (req, res) => {
   try {
     const userRes = await query(
-      `SELECT id, name, email, role, wallet_balance, created_at
+      `SELECT id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at
        FROM users WHERE id = $1`,
       [req.user.userId]
     );
@@ -199,6 +204,185 @@ router.get('/me', authenticate, async (req, res) => {
   } catch (err) {
     console.error('[Auth] me error:', err);
     return res.status(500).json({ error: 'Failed to load profile' });
+  }
+});
+
+// PATCH /api/auth/me (Rename, update optional phone & email alert preference)
+router.patch('/me', authenticate, async (req, res) => {
+  try {
+    const { name, phone, emailAlertsEnabled } = req.body || {};
+    const updates = [];
+    const params = [];
+
+    if (name !== undefined) {
+      const cleaned = String(name).trim();
+      if (cleaned.length < 2 || cleaned.length > 100) {
+        return res.status(400).json({ error: 'Name must be between 2 and 100 characters' });
+      }
+      params.push(cleaned);
+      updates.push(`name = $${params.length}`);
+    }
+
+    if (phone !== undefined) {
+      const cleanedPhone = String(phone).trim();
+      if (cleanedPhone.length > 20) {
+        return res.status(400).json({ error: 'Phone number is too long' });
+      }
+      params.push(cleanedPhone || null);
+      updates.push(`phone = $${params.length}`);
+    }
+
+    if (typeof emailAlertsEnabled === 'boolean') {
+      params.push(emailAlertsEnabled);
+      updates.push(`email_alerts_enabled = $${params.length}`);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No valid fields provided to update' });
+    }
+
+    params.push(req.user.userId);
+    const updateRes = await query(
+      `UPDATE users
+       SET ${updates.join(', ')}
+       WHERE id = $${params.length}
+       RETURNING id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at`,
+      params
+    );
+
+    if (updateRes.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.json({
+      message: 'Profile updated successfully',
+      user: sanitizeUser(updateRes.rows[0]),
+    });
+  } catch (err) {
+    console.error('[Auth] update profile error:', err);
+    return res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+// Helper: Optional Gemini Vision human verification (never persists user's X-Gemini-Key)
+async function verifyHumanPhotoWithGemini(dataUrl, apiKey) {
+  const match = String(dataUrl).match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  if (!match) {
+    return { checked: false, isHuman: false, note: 'Unsupported image format' };
+  }
+  const [, mimeType, base64Data] = match;
+  const geminiRes = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text: 'Analyze this profile photo. Reply ONLY with compact JSON: {"isHuman": true/false, "smiling": true/false, "note": "short reason under 12 words"}. Reject blank images, cartoons, memes, or objects.',
+              },
+              { inline_data: { mime_type: mimeType, data: base64Data } },
+            ],
+          },
+        ],
+      }),
+    }
+  );
+  if (!geminiRes.ok) {
+    return { checked: false, isHuman: false, note: 'Gemini check failed (check API key)' };
+  }
+  const data = await geminiRes.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    return { checked: false, isHuman: false, note: 'Could not parse verification reply' };
+  }
+  const parsed = JSON.parse(jsonMatch[0]);
+  return {
+    checked: true,
+    isHuman: Boolean(parsed.isHuman),
+    smiling: Boolean(parsed.smiling),
+    note: String(parsed.note || '').slice(0, 120),
+  };
+}
+
+// POST /api/auth/avatar (Save optional selfie/photo + optional Gemini Vision check)
+router.post('/avatar', authenticate, async (req, res) => {
+  try {
+    const { imageDataUrl } = req.body || {};
+
+    // Allow clearing/removing avatar
+    if (imageDataUrl === null || imageDataUrl === '') {
+      const cleared = await query(
+        `UPDATE users
+         SET avatar_url = NULL, avatar_verified = FALSE
+         WHERE id = $1
+         RETURNING id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at`,
+        [req.user.userId]
+      );
+      return res.json({
+        message: 'Photo removed',
+        verification: { checked: false, isHuman: false, note: 'Removed' },
+        user: sanitizeUser(cleared.rows[0]),
+      });
+    }
+
+    if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:image/')) {
+      return res.status(400).json({ error: 'imageDataUrl must be a base64 image data URI' });
+    }
+    if (imageDataUrl.length > 3_500_000) {
+      return res.status(400).json({ error: 'Image is too large. Please pick a smaller photo.' });
+    }
+
+    // Use user's temporary BYO key from header first (never stored/logged), else server env key
+    const headerKey = (req.headers['x-gemini-key'] || '').toString().trim();
+    const apiKey = headerKey || process.env.GEMINI_API_KEY || '';
+
+    let verification = {
+      checked: false,
+      isHuman: false,
+      smiling: false,
+      note: 'Saved without AI check. Add a Gemini key in Settings to verify.',
+    };
+
+    if (apiKey) {
+      try {
+        verification = await verifyHumanPhotoWithGemini(imageDataUrl, apiKey);
+      } catch {
+        verification = {
+          checked: false,
+          isHuman: false,
+          note: 'Photo saved, but AI verification was unavailable.',
+        };
+      }
+    }
+
+    const updated = await query(
+      `UPDATE users
+       SET avatar_url = $1, avatar_verified = $2
+       WHERE id = $3
+       RETURNING id, name, email, role, wallet_balance, phone, avatar_url, avatar_verified, email_alerts_enabled, created_at`,
+      [imageDataUrl, Boolean(verification.checked && verification.isHuman), req.user.userId]
+    );
+
+    return res.json({
+      message: verification.checked
+        ? verification.isHuman
+          ? verification.smiling
+            ? 'Verified human smile photo saved!'
+            : 'Verified human photo saved!'
+          : 'Photo saved, but could not verify a real human face.'
+        : 'Profile photo saved.',
+      verification,
+      user: sanitizeUser(updated.rows[0]),
+    });
+  } catch (err) {
+    console.error('[Auth] avatar error:', err);
+    return res.status(500).json({ error: 'Failed to save profile photo' });
   }
 });
 
