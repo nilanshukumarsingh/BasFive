@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: colors.borderStrong,
   },
   brandName: {
     color: colors.text,
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   dotDone: { width: 8, height: 8, borderRadius: 999, backgroundColor: colors.emerald },
   dotNext: { width: 8, height: 8, borderRadius: 999, backgroundColor: colors.textSecondary },
   dotYou: { width: 9, height: 9, borderRadius: 999, backgroundColor: colors.vermilion },
-  dotWait: { width: 8, height: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.22)' },
+  dotWait: { width: 8, height: 8, borderRadius: 999, backgroundColor: colors.borderStrong },
   laneNumDone: { color: colors.muted, fontSize: 14, fontWeight: '800', width: 34 },
   laneNum: { color: colors.textSecondary, fontSize: 14, fontWeight: '800', width: 34 },
   laneNumYou: { color: colors.vermilion, fontSize: 15, fontWeight: '900', width: 34 },
@@ -582,7 +582,7 @@ const styles = StyleSheet.create({
 
   bottomWrap: { paddingHorizontal: 24, gap: 10 },
   dotsRow: { flexDirection: 'row', gap: 7, marginBottom: 6 },
-  dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)' },
+  dot: { width: 7, height: 7, borderRadius: 999, backgroundColor: colors.borderStrong },
   dotActive: { width: 24, backgroundColor: colors.vermilion },
   primaryBtn: { backgroundColor: colors.vermilion, borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
   primaryBtnText: { color: '#ffffff', fontSize: 15.5, fontWeight: '800' },

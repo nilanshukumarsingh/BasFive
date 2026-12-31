@@ -149,7 +149,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Switch
               value={mode === 'light'}
               onValueChange={toggleTheme}
-              trackColor={{ false: '#2a2e38', true: palette.vermilion }}
+              trackColor={{ false: palette.borderStrong, true: palette.vermilion }}
               thumbColor="#fff"
             />
           </View>
@@ -185,7 +185,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Switch
               value={emailAlerts}
               onValueChange={setEmailAlerts}
-              trackColor={{ false: '#2a2e38', true: colors.vermilion }}
+              trackColor={{ false: colors.borderStrong, true: colors.vermilion }}
               thumbColor="#fff"
             />
           </View>
@@ -272,7 +272,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Switch
               value={prefs.turnAhead}
               onValueChange={() => togglePref('turnAhead')}
-              trackColor={{ false: '#2a2e38', true: colors.vermilion }}
+              trackColor={{ false: colors.borderStrong, true: colors.vermilion }}
               thumbColor="#fff"
             />
           </View>
@@ -284,7 +284,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Switch
               value={prefs.graceWarn}
               onValueChange={() => togglePref('graceWarn')}
-              trackColor={{ false: '#2a2e38', true: colors.vermilion }}
+              trackColor={{ false: colors.borderStrong, true: colors.vermilion }}
               thumbColor="#fff"
             />
           </View>
@@ -296,7 +296,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
             <Switch
               value={prefs.refundReceipt}
               onValueChange={() => togglePref('refundReceipt')}
-              trackColor={{ false: '#2a2e38', true: colors.vermilion }}
+              trackColor={{ false: colors.borderStrong, true: colors.vermilion }}
               thumbColor="#fff"
             />
           </View>
@@ -412,7 +412,7 @@ const createStyles = (colors) => StyleSheet.create({
     gap: 12,
     paddingVertical: 11,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: colors.border,
   },
   rowTitle: { color: colors.text, fontSize: 14, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: 12, marginTop: 2, lineHeight: 17 },
@@ -421,7 +421,7 @@ const createStyles = (colors) => StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: colors.border,
   },
   ruleVal: { color: colors.text, fontSize: 13, fontWeight: '700' },
   okMsg: { color: colors.emerald, fontSize: 12.5, fontWeight: '600', marginTop: 8 },

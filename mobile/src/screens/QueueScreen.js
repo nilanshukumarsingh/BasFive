@@ -547,7 +547,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                             height: `${bar.pct}%`,
                             backgroundColor: selected
                               ? colors.vermilion
-                              : 'rgba(255,255,255,0.16)',
+                              : colors.borderStrong,
                           },
                         ]}
                       />
@@ -976,7 +976,7 @@ const createStyles = (colors) => StyleSheet.create({
   bigTimer: { color: colors.text, fontSize: 28, fontWeight: '800', marginTop: 2 },
   stepper: { flexDirection: 'row', gap: 6, marginTop: 14, marginBottom: 12 },
   stepCol: { flex: 1, gap: 6 },
-  stepBar: { height: 3, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 99 },
+  stepBar: { height: 3, backgroundColor: colors.borderStrong, borderRadius: 99 },
   stepBarOn: { backgroundColor: colors.vermilion },
   stepText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
   stepTextOn: { color: colors.text, fontWeight: '700' },
@@ -994,7 +994,7 @@ const createStyles = (colors) => StyleSheet.create({
   qrWrap: { marginTop: 18, alignItems: 'center', gap: 8 },
   qrBox: { backgroundColor: '#fff', padding: 12, borderRadius: 12 },
   qrHint: { color: colors.muted, fontSize: 11.5, textAlign: 'center' },
-  qrCodeText: { color: 'rgba(255,255,255,0.35)', fontSize: 9.5, textAlign: 'center' },
+  qrCodeText: { color: colors.muted, fontSize: 9.5, textAlign: 'center' },
 
   /* Flat Hairline Sections */
   section: {
@@ -1085,14 +1085,14 @@ const createStyles = (colors) => StyleSheet.create({
     gap: 14,
     paddingVertical: 13,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    borderBottomColor: colors.border,
   },
   tick: {
     width: 19,
     height: 19,
     borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.28)',
+    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1161,7 +1161,7 @@ const createStyles = (colors) => StyleSheet.create({
     paddingTop: 12,
     paddingBottom: SAFE_BOTTOM + 14,
   },
-  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 14 },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: 14 },
   aiSheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   sheetTitle: { color: colors.text, fontSize: 19, fontWeight: '800' },
   sheetSub: { color: colors.muted, fontSize: 12.5, marginTop: 2 },

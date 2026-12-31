@@ -18,13 +18,15 @@ import ShopCard from '../components/ShopCard';
 import { useAppTheme } from '../context/ThemeContext';
 import { getShopImage } from '../utils/shopImages';
 import { haversineKm } from '../utils/eta';
-import { colors, SAFE_TOP } from '../theme';
+import { SAFE_TOP } from '../theme';
 
 const CATEGORIES = ['All', 'Saved', 'Salon', 'Clinic', 'Canteen', 'Repair'];
 const FAV_KEY = 'basfive_favorite_shops';
 
 export default function ShopListScreen({ user, activeTokens = [], onSelectShop }) {
   const { mode, palette, toggleTheme } = useAppTheme();
+  const colors = palette;
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [shops, setShops] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -445,7 +447,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 20, paddingTop: SAFE_TOP },
   header: {
     flexDirection: 'row',
