@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
     if (q) {
       result = await query(
         `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
-                s.services_and_policy, s.is_open, s.created_at,
+                s.services_and_policy, s.is_open, s.lat, s.lng, s.created_at,
                 COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
@@ -31,7 +31,7 @@ router.get('/', async (req, res) => {
     } else {
       result = await query(
         `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
-                s.services_and_policy, s.is_open, s.created_at,
+                s.services_and_policy, s.is_open, s.lat, s.lng, s.created_at,
                 COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
@@ -48,6 +48,8 @@ router.get('/', async (req, res) => {
       depositAmount: Number(row.deposit_amount),
       servicesAndPolicy: row.services_and_policy,
       isOpen: row.is_open,
+      lat: row.lat !== null && row.lat !== undefined ? Number(row.lat) : null,
+      lng: row.lng !== null && row.lng !== undefined ? Number(row.lng) : null,
       waitingCount: row.waiting_count,
       estimatedWaitMins: row.waiting_count * row.avg_service_mins,
     }));

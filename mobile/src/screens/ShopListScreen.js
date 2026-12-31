@@ -11,8 +11,10 @@ import {
   View,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
+import { haversineKm } from '../utils/eta';
 import { colors, SAFE_TOP } from '../theme';
 
 const CATEGORIES = ['All', 'Saved', 'Salon', 'Clinic', 'Canteen', 'Repair'];
@@ -23,7 +25,10 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   const [favorites, setFavorites] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [category, setCategory] = useState('All');
-  const [sortByWait, setSortByWait] = useState(true);
+  const [sortBy, setSortBy] = useState('wait'); // 'wait' | 'nearest' | 'name'
+  const [coords, setCoords] = useState(null);
+  const [locationLabel, setLocationLabel] = useState('Tap to set GPS location');
+  const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,6 +57,52 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
     loadShops();
   }, [loadShops]);
 
+  // 100% free GPS + OpenStreetMap reverse geocoding (zero paid API key needed)
+  const requestUserLocation = useCallback(async () => {
+    setLocating(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setLocationLabel('Location denied — tap to retry');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = pos.coords;
+      setCoords({ lat: latitude, lng: longitude });
+      setSortBy('nearest');
+
+      // Best-effort free neighborhood lookup
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`,
+          { headers: { 'User-Agent': 'BasFiveApp/1.0' } }
+        );
+        if (res.ok) {
+          const info = await res.json();
+          const addr = info.address || {};
+          const place =
+            addr.suburb ||
+            addr.neighbourhood ||
+            addr.city_district ||
+            addr.city ||
+            addr.town ||
+            'Near you';
+          setLocationLabel(place);
+        } else {
+          setLocationLabel('Live GPS active');
+        }
+      } catch {
+        setLocationLabel('Live GPS active');
+      }
+    } catch {
+      setLocationLabel('Could not fetch GPS — retry');
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
   const toggleFavorite = useCallback((shopId) => {
     setFavorites((prev) => {
       const next = prev.includes(shopId)
@@ -62,10 +113,21 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
     });
   }, []);
 
-  // useMemo avoids re-filtering and re-sorting on unrelated renders
+  // Attach Haversine distance & walk minutes when GPS coords are available
+  const enrichedShops = useMemo(() => {
+    return shops.map((shop) => {
+      if (coords && shop.lat !== null && shop.lng !== null) {
+        const km = haversineKm(coords.lat, coords.lng, shop.lat, shop.lng);
+        const walkMins = Math.max(1, Math.round((km * 1000) / 80));
+        return { ...shop, distanceKm: km, walkMins };
+      }
+      return { ...shop, distanceKm: null, walkMins: null };
+    });
+  }, [shops, coords]);
+
   const filteredShops = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matches = shops.filter((shop) => {
+    const matches = enrichedShops.filter((shop) => {
       if (category === 'Saved' && !favorites.includes(shop.id)) return false;
       if (
         category !== 'All' &&
@@ -83,17 +145,20 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
     });
 
     return [...matches].sort((a, b) => {
-      // Pin favorites slightly higher when viewing All
       if (category === 'All') {
         const fa = favorites.includes(a.id) ? 0 : 1;
         const fb = favorites.includes(b.id) ? 0 : 1;
         if (fa !== fb) return fa - fb;
       }
-      return sortByWait
-        ? a.estimatedWaitMins - b.estimatedWaitMins
-        : a.name.localeCompare(b.name);
+      if (sortBy === 'nearest' && a.distanceKm !== null && b.distanceKm !== null) {
+        return a.distanceKm - b.distanceKm;
+      }
+      if (sortBy === 'name') {
+        return a.name.localeCompare(b.name);
+      }
+      return a.estimatedWaitMins - b.estimatedWaitMins;
     });
-  }, [shops, favorites, searchQuery, category, sortByWait]);
+  }, [enrichedShops, favorites, searchQuery, category, sortBy]);
 
   const handleSelectShop = useCallback(
     (shop) => {
@@ -106,6 +171,8 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
     ({ item }) => (
       <ShopCard
         shop={item}
+        distanceKm={item.distanceKm}
+        walkMins={item.walkMins}
         isFavorite={favorites.includes(item.id)}
         onToggleFavorite={toggleFavorite}
         onPress={handleSelectShop}
@@ -119,24 +186,32 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
 
   return (
     <View style={styles.container}>
-      {/* Top Greeting + Wallet Pill */}
+      {/* Top Location + Wallet Bar */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Hi, {user.name.split(' ')[0]}</Text>
-          <Text style={styles.subtitle}>
-            {openCount > 0 ? `${openCount} shops open right now` : 'Where are you headed?'}
-          </Text>
-        </View>
+        <TouchableOpacity
+          style={styles.locationBtn}
+          activeOpacity={0.75}
+          onPress={requestUserLocation}
+        >
+          <View style={styles.locDot} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.greeting}>Hi, {user.name.split(' ')[0]}</Text>
+            <Text style={styles.locText} numberOfLines={1}>
+              {locating ? 'Detecting location...' : locationLabel}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
         <View style={styles.walletPill}>
           <Text style={styles.walletText}>₹{Number(user.walletBalance).toFixed(0)}</Text>
         </View>
       </View>
 
-      {/* Sticky Live Token Banner */}
+      {/* Live Token Strip */}
       {liveToken ? (
         <TouchableOpacity
           style={styles.liveBanner}
-          activeOpacity={0.88}
+          activeOpacity={0.85}
           onPress={() =>
             onSelectShop({
               id: liveToken.shopId,
@@ -162,7 +237,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         </TouchableOpacity>
       ) : null}
 
-      {/* Search Bar */}
+      {/* Minimal Search Input */}
       <TextInput
         style={styles.search}
         value={searchQuery}
@@ -171,7 +246,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         placeholderTextColor="#64748b"
       />
 
-      {/* Horizontal Category Filter Chips */}
+      {/* Horizontal Category Filter Bar */}
       <View style={{ marginBottom: 10 }}>
         <ScrollView
           horizontal
@@ -196,20 +271,34 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         </ScrollView>
       </View>
 
-      {/* Sort Row */}
+      {/* Sort & Open Count Hairline Row */}
       <View style={styles.sortRow}>
         <Text style={styles.resultCount}>
-          {filteredShops.length} {filteredShops.length === 1 ? 'shop' : 'shops'}
+          {openCount} open · {filteredShops.length} shown
         </Text>
         <View style={styles.sortBtns}>
-          <TouchableOpacity onPress={() => setSortByWait(true)}>
-            <Text style={[styles.sortText, sortByWait && styles.sortTextActive]}>
-              Shortest wait
+          <TouchableOpacity onPress={() => setSortBy('wait')}>
+            <Text style={[styles.sortText, sortBy === 'wait' && styles.sortTextActive]}>
+              Fastest
             </Text>
           </TouchableOpacity>
           <Text style={styles.sortSep}>·</Text>
-          <TouchableOpacity onPress={() => setSortByWait(false)}>
-            <Text style={[styles.sortText, !sortByWait && styles.sortTextActive]}>
+          <TouchableOpacity
+            onPress={() => {
+              if (!coords) {
+                requestUserLocation();
+              } else {
+                setSortBy('nearest');
+              }
+            }}
+          >
+            <Text style={[styles.sortText, sortBy === 'nearest' && styles.sortTextActive]}>
+              Nearest
+            </Text>
+          </TouchableOpacity>
+          <Text style={styles.sortSep}>·</Text>
+          <TouchableOpacity onPress={() => setSortBy('name')}>
+            <Text style={[styles.sortText, sortBy === 'name' && styles.sortTextActive]}>
               A–Z
             </Text>
           </TouchableOpacity>
@@ -223,7 +312,8 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
           data={filteredShops}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingBottom: 20 }}
+          contentContainerStyle={{ paddingBottom: 24 }}
+          showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -241,7 +331,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
               </Text>
               <Text style={styles.emptySub}>
                 {category === 'Saved'
-                  ? 'Tap ♡ on any shop card to pin it here for quick booking.'
+                  ? 'Tap ♡ on any shop to pin it here.'
                   : 'Try clearing filters or another keyword.'}
               </Text>
             </View>
@@ -253,15 +343,28 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 20, paddingTop: SAFE_TOP },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
     marginBottom: 14,
   },
-  greeting: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
-  subtitle: { color: colors.muted, fontSize: 13, marginTop: 1 },
+  locationBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  locDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 999,
+    backgroundColor: colors.vermilion,
+  },
+  greeting: { color: colors.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  locText: { color: colors.vermilion, fontSize: 12, fontWeight: '700', marginTop: 1 },
   walletPill: {
     backgroundColor: colors.emeraldSoft,
     borderWidth: 1,
@@ -278,9 +381,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.vermilionSoft,
     borderWidth: 1,
     borderColor: colors.vermilionBorder,
-    borderRadius: 14,
-    padding: 13,
-    marginBottom: 14,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
   },
   liveBannerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pulseDot: { width: 8, height: 8, borderRadius: 999, backgroundColor: colors.vermilion },
@@ -289,23 +392,23 @@ const styles = StyleSheet.create({
   liveBannerArrow: { color: colors.vermilion, fontSize: 12.5, fontWeight: '800' },
   search: {
     backgroundColor: colors.surface,
-    borderColor: colors.borderStrong,
+    borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 11,
     paddingHorizontal: 14,
-    paddingVertical: 11,
+    paddingVertical: 10,
     color: colors.text,
     fontSize: 14.5,
     marginBottom: 12,
   },
   chipRow: { gap: 8, paddingRight: 8 },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: colors.surface,
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
   },
   chipActive: { backgroundColor: colors.vermilion, borderColor: colors.vermilion },
   chipText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '600' },
@@ -314,22 +417,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   resultCount: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  sortBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sortBtns: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   sortText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   sortTextActive: { color: colors.text, fontWeight: '800' },
   sortSep: { color: colors.muted },
-  emptyBox: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 24,
-    alignItems: 'center',
-    marginTop: 24,
-  },
+  emptyBox: { paddingVertical: 40, alignItems: 'center' },
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
   emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4, textAlign: 'center' },
 });
