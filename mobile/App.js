@@ -12,6 +12,11 @@ export default function App() {
   const [selectedShop, setSelectedShop] = useState(null);
 
   useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.style.backgroundColor = '#060709';
+      document.body.style.backgroundColor = '#060709';
+      document.body.style.margin = '0';
+    }
     AsyncStorage.getItem('basfive_user')
       .then((raw) => {
         if (raw) setUser(JSON.parse(raw));
@@ -95,16 +100,13 @@ const styles = StyleSheet.create({
   webPhoneFrame: {
     width: '100%',
     maxWidth: 420,
-    minHeight: 760,
+    minHeight: 740,
     maxHeight: '92vh',
     borderRadius: 32,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
     backgroundColor: '#0c0d10',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 24 },
-    shadowOpacity: 0.65,
-    shadowRadius: 48,
+    boxShadow: '0 24px 48px rgba(0, 0, 0, 0.65)',
   },
 });
