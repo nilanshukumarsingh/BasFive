@@ -269,20 +269,85 @@ export default function LandingPage({ onLogin, onSignup }) {
         </div>
       </section>
 
-      {/* 2. BOLD VERMILION TICKER RAIL */}
+      {/* 2. BOLD VERMILION CONTINUOUS MARQUEE RAIL */}
       <div className="lp-rail" aria-hidden="true">
-        <div className="page-container lp-rail-inner">
-          <span>NO DOUBLE BOOKINGS</span>
-          <span>•</span>
-          <span>₹20 REFUNDABLE HOLD</span>
-          <span>•</span>
-          <span>5-MIN BULLMQ AUTO-SKIP</span>
-          <span>•</span>
-          <span>GROUNDED RAG ASSISTANT</span>
-          <span>•</span>
-          <span>POSTGRESQL ACID + INDEXES</span>
+        <div className="lp-marquee-track">
+          <div className="lp-marquee-group">
+            <span>NO DOUBLE BOOKINGS</span>
+            <span>•</span>
+            <span>₹20 REFUNDABLE HOLD</span>
+            <span>•</span>
+            <span>5-MIN BULLMQ AUTO-SKIP</span>
+            <span>•</span>
+            <span>GROUNDED RAG ASSISTANT</span>
+            <span>•</span>
+            <span>POSTGRESQL ACID + INDEXES</span>
+            <span>•</span>
+          </div>
+          <div className="lp-marquee-group">
+            <span>NO DOUBLE BOOKINGS</span>
+            <span>•</span>
+            <span>₹20 REFUNDABLE HOLD</span>
+            <span>•</span>
+            <span>5-MIN BULLMQ AUTO-SKIP</span>
+            <span>•</span>
+            <span>GROUNDED RAG ASSISTANT</span>
+            <span>•</span>
+            <span>POSTGRESQL ACID + INDEXES</span>
+            <span>•</span>
+          </div>
         </div>
       </div>
+
+      {/* 2B. MOBILE APP SHOWCASE (Custom Floating Phone Render + Live Preview Guide) */}
+      <section className="lp-section alt" id="mobile-app">
+        <div className="page-container">
+          <div className="lp-showcase-grid">
+            <div className="lp-showcase-media">
+              <img
+                src="/phone-showcase.jpg"
+                alt="BasFive React Native customer mobile app showing Token #15 live countdown and Ask Shop AI"
+                className="lp-showcase-img"
+              />
+            </div>
+
+            <div className="lp-showcase-copy">
+              <span className="lp-micro">REACT NATIVE · EXPO MOBILE APP</span>
+              <h2>Your live queue, right in your pocket.</h2>
+              <p>
+                Search nearby salons, clinics, or canteens, hold a token with a ₹20 refundable
+                deposit, watch your exact countdown tick down from home, and ask the shop&rsquo;s
+                AI assistant about pricing or late rules before you step out.
+              </p>
+
+              <div className="lp-expo-steps">
+                <div className="lp-expo-step">
+                  <span className="lp-expo-num">01</span>
+                  <div>
+                    <strong>On your real phone (fastest):</strong> Install <strong>Expo Go</strong>{' '}
+                    from Play Store / App Store, run <code>cd mobile &amp;&amp; npm install &amp;&amp; npx expo start</code>,
+                    and scan the QR code.
+                  </div>
+                </div>
+                <div className="lp-expo-step">
+                  <span className="lp-expo-num">02</span>
+                  <div>
+                    <strong>No phone install needed:</strong> Run <code>npx expo start --web</code>{' '}
+                    inside <code>mobile/</code> to open the customer app right in your browser.
+                  </div>
+                </div>
+                <div className="lp-expo-step">
+                  <span className="lp-expo-num">03</span>
+                  <div>
+                    <strong>Demo login:</strong> <code>customer@basfive.app</code> ·{' '}
+                    <code>demo1234</code> (₹500 wallet pre-loaded).
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* 3. BEFORE vs AFTER STORY */}
       <section className="lp-section" id="before-after">

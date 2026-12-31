@@ -2082,6 +2082,8 @@ code,
 
 .lp-bento-code {
   grid-column: span 2;
+  min-width: 0;
+  max-width: 100%;
   background: #14161b;
   color: #e6e9ef;
   border-radius: 18px;
@@ -2173,5 +2175,292 @@ code,
   .lp-shop-tabs,
   .lp-ticket-btns {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =====================================================================
+   SMOOTH CROSS-DEVICE ANIMATIONS & FULL RESPONSIVE POLISH
+   ===================================================================== */
+
+@keyframes bfFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bfFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes bfMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes bfPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.status-dot {
+  animation: bfPulseRing 2.2s ease-out infinite;
+}
+
+.lp-hero-topmeta,
+.lp-display,
+.lp-hero-subrow,
+.lp-shop-tabs,
+.lp-stage {
+  animation: bfFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lp-display { animation-delay: 0.06s; }
+.lp-hero-subrow { animation-delay: 0.12s; }
+.lp-shop-tabs { animation-delay: 0.18s; }
+.lp-stage { animation-delay: 0.24s; }
+
+/* Continuous smooth ticker marquee */
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 32px;
+  align-items: center;
+  animation: bfMarquee 26s linear infinite;
+}
+
+.lp-rail:hover .lp-marquee-track {
+  animation-play-state: paused;
+}
+
+.lp-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* Tactile hover lift */
+.lp-shop-tab,
+.lp-board-row,
+.lp-compare-col,
+.lp-bento-stat,
+.lp-rag-btn {
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.lp-shop-tab:hover,
+.lp-compare-col:hover,
+.lp-bento-stat:hover {
+  transform: translateY(-2px);
+}
+
+/* Phone Showcase Image Section */
+.lp-showcase-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.05fr;
+  gap: 48px;
+  align-items: center;
+}
+
+.lp-showcase-media {
+  display: flex;
+  justify-content: center;
+}
+
+.lp-showcase-img {
+  width: 100%;
+  max-width: 440px;
+  border-radius: 24px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  animation: bfFloat 6s ease-in-out infinite;
+  display: block;
+}
+
+.lp-showcase-copy h2 {
+  margin: 10px 0 14px;
+  font-size: clamp(28px, 3.8vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+}
+
+.lp-showcase-copy p {
+  margin: 0 0 22px;
+  font-size: 16px;
+  line-height: 1.62;
+  color: var(--ink-2);
+}
+
+.lp-expo-steps {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.lp-expo-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.lp-expo-step code {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+
+.lp-expo-num {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--vermilion);
+  background: var(--vermilion-soft);
+  border: 1px solid var(--vermilion-border);
+  border-radius: 6px;
+  padding: 3px 7px;
+  flex-shrink: 0;
+}
+
+/* Prevent horizontal overflow on all mobile/tablet screens */
+html,
+body,
+.lp-root {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+/* Tablet (<= 1024px) */
+@media (max-width: 1024px) {
+  .site-nav-links {
+    display: none;
+  }
+  .site-nav-actions {
+    flex-wrap: nowrap;
+  }
+  .lp-showcase-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    text-align: left;
+  }
+  .lp-showcase-img {
+    max-width: 380px;
+  }
+  .lp-display {
+    font-size: clamp(40px, 7vw, 68px);
+  }
+}
+
+/* Mobile (<= 640px) */
+@media (max-width: 640px) {
+  .page-container,
+  .site-nav-inner {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .site-nav-actions .btn-sm {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .brand-tag {
+    display: none;
+  }
+  .lp-hero {
+    padding: 32px 0 46px;
+  }
+  .lp-display {
+    font-size: clamp(34px, 10.5vw, 48px);
+    line-height: 1.02;
+  }
+  .lp-hero-copy {
+    font-size: 15.5px;
+  }
+  .lp-hero-ctas {
+    width: 100%;
+    flex-direction: column;
+  }
+  .lp-hero-ctas .btn {
+    width: 100%;
+  }
+  .lp-ticket {
+    padding: 18px;
+  }
+  .lp-ticket-big {
+    font-size: 56px;
+  }
+  .lp-board {
+    padding: 16px;
+  }
+  .lp-board-row {
+    grid-template-columns: 56px 1fr auto;
+    padding: 12px;
+    gap: 10px;
+  }
+  .lp-section {
+    padding: 56px 0;
+  }
+  .lp-compare-col,
+  .lp-bento-stat {
+    padding: 22px;
+  }
+  .lp-closing {
+    padding: 52px 0;
+  }
+  .lp-bento-code pre {
+    font-size: 10.5px;
+    padding: 14px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lp-showcase-img {
+    max-width: 100%;
+  }
+}
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .lp-hero-topmeta,
+  .lp-display,
+  .lp-hero-subrow,
+  .lp-shop-tabs,
+  .lp-stage,
+  .lp-marquee-track,
+  .lp-showcase-img,
+  .status-dot {
+    animation: none !important;
   }
 }
