@@ -1,6 +1,7 @@
 const { Queue, Worker } = require('bullmq');
 const { redisConnection } = require('../config/redis');
 const { getClient } = require('../config/db');
+const { emitShopEvent } = require('../services/socket');
 
 const QUEUE_NAME = 'no-show-queue';
 const DEFAULT_GRACE_MS = Number(process.env.NO_SHOW_GRACE_MS) || 5 * 60 * 1000; // 5 minutes
@@ -103,6 +104,11 @@ function startNoShowWorker() {
         );
 
         await client.query('COMMIT');
+        emitShopEvent(token.shop_id, 'queue:updated', {
+          type: 'TOKEN_SKIPPED',
+          tokenId: token.id,
+          tokenNumber: token.token_number,
+        });
         console.log(
           `[BullMQ] Auto-skipped Token #${token.token_number} (${token.id}) due to 5-min no-show`
         );

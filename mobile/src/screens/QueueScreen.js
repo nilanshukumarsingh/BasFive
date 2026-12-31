@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { api, generateIdempotencyKey } from '../api';
+import { io } from 'socket.io-client';
+import { api, API_BASE, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
 import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
@@ -142,9 +143,19 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
         if (list.length > 0) setSelectedBarIdx(Math.min(list.length - 1, 4));
       })
       .catch(() => {});
-    const poll = setInterval(fetchMyToken, 5000);
-    return () => clearInterval(poll);
-  }, [fetchMyToken, shop.id]);
+    const poll = setInterval(fetchMyToken, 10000);
+    const socket = io(API_BASE, { transports: ['websocket', 'polling'] });
+    socket.emit('shop:join', shop.id);
+    socket.on('queue:updated', () => {
+      fetchMyToken();
+      if (onTokensChanged) onTokensChanged();
+    });
+    return () => {
+      clearInterval(poll);
+      socket.emit('shop:leave', shop.id);
+      socket.disconnect();
+    };
+  }, [fetchMyToken, shop.id, onTokensChanged]);
 
   useEffect(() => {
     if (!activeToken) return;

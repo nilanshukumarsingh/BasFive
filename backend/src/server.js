@@ -1,9 +1,11 @@
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const { pool } = require('./config/db');
 const { redisConnection } = require('./config/redis');
 const { startNoShowWorker } = require('./queues/noShowQueue');
+const { initSocket } = require('./services/socket');
 
 const authRoutes = require('./routes/auth');
 const shopRoutes = require('./routes/shops');
@@ -45,7 +47,10 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-const server = app.listen(PORT, () => {
+const httpServer = http.createServer(app);
+initSocket(httpServer);
+
+const server = httpServer.listen(PORT, () => {
   console.log(`[BasFive API] Running on http://localhost:${PORT}`);
   startNoShowWorker();
 });

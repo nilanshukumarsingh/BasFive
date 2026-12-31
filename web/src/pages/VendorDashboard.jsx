@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { io } from 'socket.io-client';
 import { api } from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
+
+const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 function getCountdown(calledAt, gracePeriodMs, nowMs) {
   if (!calledAt) return { label: '00:00', pct: 0 };
@@ -77,9 +80,21 @@ export default function VendorDashboard({ user, onLogout }) {
 
   useEffect(() => {
     fetchDashboardData();
-    const poll = setInterval(fetchDashboardData, 5000);
-    return () => clearInterval(poll);
-  }, [fetchDashboardData]);
+    const poll = setInterval(fetchDashboardData, 10000);
+    if (!selectedShopId) return () => clearInterval(poll);
+
+    const socket = io(SOCKET_URL, { transports: ['websocket', 'polling'] });
+    socket.emit('shop:join', selectedShopId);
+    socket.on('queue:updated', () => {
+      fetchDashboardData();
+    });
+
+    return () => {
+      clearInterval(poll);
+      socket.emit('shop:leave', selectedShopId);
+      socket.disconnect();
+    };
+  }, [fetchDashboardData, selectedShopId]);
 
   useEffect(() => {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);

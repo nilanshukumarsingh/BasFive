@@ -7,6 +7,7 @@ const {
   DEFAULT_GRACE_MS,
 } = require('../queues/noShowQueue');
 const { sendQueueEmail } = require('../services/email');
+const { emitShopEvent } = require('../services/socket');
 const { signQrPayload, verifyQrPayload } = require('../utils/qr');
 
 const router = express.Router();
@@ -175,6 +176,7 @@ router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => 
       const position = aheadRes.rows[0].ahead + 1;
 
       await client.query('COMMIT');
+      emitShopEvent(shopId, 'queue:updated', { type: 'TOKEN_BOOKED', tokenNumber });
 
       return res.status(201).json({
         idempotentReplay: false,
@@ -384,6 +386,7 @@ router.post('/checkin-qr', authenticate, requireRole('VENDOR'), async (req, res)
       );
     }
     await client.query('COMMIT');
+    emitShopEvent(token.shop_id, 'queue:updated', { type: 'TOKEN_COMPLETED', tokenId: token.id });
 
     return res.json({
       verifiedQr: true,
@@ -422,6 +425,11 @@ router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) =
 
     const token = updateRes.rows[0];
     await scheduleNoShowJob(token.id, DEFAULT_GRACE_MS);
+    emitShopEvent(token.shop_id, 'queue:updated', {
+      type: 'TOKEN_CALLED',
+      tokenId: token.id,
+      tokenNumber: token.token_number,
+    });
 
     // Fire-and-forget email alert if customer enabled emailAlertsEnabled
     query(
@@ -527,6 +535,7 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
     }
 
     await client.query('COMMIT');
+    emitShopEvent(token.shop_id, 'queue:updated', { type: 'TOKEN_COMPLETED', tokenId: token.id });
 
     // Fire-and-forget refund receipt email
     query(
