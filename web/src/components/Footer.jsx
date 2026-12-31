@@ -1,0 +1,108 @@
+import React from 'react';
+
+export default function Footer({ onLogin, onSignup }) {
+  return (
+    <footer className="site-footer">
+      <div className="page-container">
+        <div className="footer-grid">
+          <div className="footer-brand-col">
+            <div className="brand-link" style={{ marginBottom: 12 }}>
+              <img src="/icon.png" alt="BasFive" className="brand-icon-img" />
+              <span className="brand-wordmark">BasFive</span>
+            </div>
+            <p className="footer-desc">
+              A live virtual queue and smart slot booking platform built to replace
+              &ldquo;Sir, bas 5 minute aur&rdquo; at salons, clinics, and college canteens.
+            </p>
+            <div className="footer-status">
+              <span className="status-dot" />
+              <span>PostgreSQL · Redis/BullMQ · Docker Compose</span>
+            </div>
+          </div>
+
+          <div className="footer-col">
+            <h4>Product</h4>
+            <a href="#live-board">Live Queue Board</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="#before-after">Before vs. After</a>
+            <button type="button" className="footer-link-btn" onClick={onLogin}>
+              Vendor Sign In
+            </button>
+            <button type="button" className="footer-link-btn" onClick={onSignup}>
+              Create Account
+            </button>
+          </div>
+
+          <div className="footer-col">
+            <h4>Engineering</h4>
+            <a href="#engineering">ACID Transactions</a>
+            <a href="#engineering">Idempotency Keys</a>
+            <a href="#engineering">BullMQ Auto-Skip</a>
+            <a href="#engineering">RAG Shop Assistant</a>
+            <a
+              href="https://github.com/nilanshukumarsingh/BasFive/blob/main/backend/db/init.sql"
+              target="_blank"
+              rel="noreferrer"
+            >
+              SQL Schema &amp; Indexes
+            </a>
+          </div>
+
+          <div className="footer-col">
+            <h4>Connect</h4>
+            <a
+              href="https://github.com/nilanshukumarsingh/BasFive"
+              target="_blank"
+              rel="noreferrer"
+              className="footer-social-link"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.11.79-.25.79-.55v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.73.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.13v3.16c0 .3.21.66.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+              </svg>
+              GitHub Repository
+            </a>
+            <a
+              href="https://www.linkedin.com/in/nilanshukumarsingh"
+              target="_blank"
+              rel="noreferrer"
+              className="footer-social-link"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77Z" />
+              </svg>
+              LinkedIn
+            </a>
+            <a
+              href="mailto:nilanshukumarsingh2005@gmail.com"
+              className="footer-social-link"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2" />
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+              </svg>
+              Email
+            </a>
+          </div>
+        </div>
+
+        <div className="footer-bottom">
+          <div>
+            &copy; {new Date().getFullYear()} BasFive. Built by{' '}
+            <strong>Nilanshu Kumar Singh</strong>.
+          </div>
+          <div className="footer-bottom-meta">
+            <span>React Native</span>
+            <span>·</span>
+            <span>ReactJS</span>
+            <span>·</span>
+            <span>Node.js</span>
+            <span>·</span>
+            <span>PostgreSQL</span>
+            <span>·</span>
+            <span>BullMQ</span>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,386 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { api } from '../services/api';
+import ThemeToggle from '../components/ThemeToggle';
+
+function getCountdown(calledAt, gracePeriodMs, nowMs) {
+  if (!calledAt) return { label: '00:00', pct: 0 };
+  const elapsed = Math.max(0, nowMs - new Date(calledAt).getTime());
+  const remainingMs = Math.max(0, gracePeriodMs - elapsed);
+  const remainingSec = Math.ceil(remainingMs / 1000);
+  const mins = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+  const secs = String(remainingSec % 60).padStart(2, '0');
+  const pct = gracePeriodMs > 0 ? Math.max(0, Math.min(100, (remainingMs / gracePeriodMs) * 100)) : 0;
+  return { label: `${mins}:${secs}`, pct };
+}
+
+function initials(name = '') {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+}
+
+export default function VendorDashboard({ user, onLogout }) {
+  const [shops, setShops] = useState([]);
+  const [selectedShopId, setSelectedShopId] = useState('');
+  const [queue, setQueue] = useState([]);
+  const [analytics, setAnalytics] = useState([]);
+  const [gracePeriodMs, setGracePeriodMs] = useState(300000);
+  const [busyId, setBusyId] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [nowMs, setNowMs] = useState(Date.now());
+  const [lastSynced, setLastSynced] = useState('');
+
+  const notify = useCallback((type, text) => {
+    setFeedback({ type, text });
+    setTimeout(() => {
+      setFeedback((prev) => (prev?.text === text ? null : prev));
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/api/shops')
+      .then(({ data }) => {
+        if (!active) return;
+        const list = data.shops || [];
+        setShops(list);
+        if (list.length > 0 && !selectedShopId) {
+          setSelectedShopId(list[0].id);
+        }
+      })
+      .catch((err) => notify('err', err.response?.data?.error || 'Failed to load shops'));
+    return () => {
+      active = false;
+    };
+  }, [notify, selectedShopId]);
+
+  const fetchDashboardData = useCallback(async () => {
+    if (!selectedShopId) return;
+    try {
+      const [queueRes, analyticsRes] = await Promise.all([
+        api.get(`/api/shops/${selectedShopId}/queue`),
+        api.get(`/api/shops/${selectedShopId}/analytics`),
+      ]);
+      setQueue(queueRes.data.queue || []);
+      setGracePeriodMs(queueRes.data.gracePeriodMs || 300000);
+      setAnalytics(analyticsRes.data.analytics || []);
+      setLastSynced(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (err) {
+      notify('err', err.response?.data?.error || 'Failed to sync queue data');
+    }
+  }, [selectedShopId, notify]);
+
+  useEffect(() => {
+    fetchDashboardData();
+    const poll = setInterval(fetchDashboardData, 5000);
+    return () => clearInterval(poll);
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    const tick = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const handleCallToken = useCallback(
+    async (tokenId) => {
+      setBusyId(tokenId);
+      try {
+        const { data } = await api.post(`/api/tokens/${tokenId}/call`);
+        notify('ok', data.message);
+        await fetchDashboardData();
+      } catch (err) {
+        notify('err', err.response?.data?.error || 'Could not call token');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [fetchDashboardData, notify]
+  );
+
+  const handleCheckIn = useCallback(
+    async (tokenId) => {
+      setBusyId(tokenId);
+      try {
+        const { data } = await api.post(`/api/tokens/${tokenId}/checkin`);
+        notify('ok', data.message);
+        await fetchDashboardData();
+      } catch (err) {
+        notify('err', err.response?.data?.error || 'Could not check in customer');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [fetchDashboardData, notify]
+  );
+
+  const currentShop = useMemo(
+    () => shops.find((s) => s.id === selectedShopId) || null,
+    [shops, selectedShopId]
+  );
+
+  const calledTokens = useMemo(() => queue.filter((q) => q.status === 'CALLED'), [queue]);
+  const waitingTokens = useMemo(() => queue.filter((q) => q.status === 'WAITING'), [queue]);
+  const nextWaiting = waitingTokens[0] || null;
+  const totalServed = useMemo(
+    () => analytics.reduce((sum, r) => sum + r.totalServed, 0),
+    [analytics]
+  );
+  const avgWaitOverall = useMemo(() => {
+    if (analytics.length === 0) return currentShop?.avgServiceMins || 0;
+    const total = analytics.reduce((sum, r) => sum + r.avgWaitMinutes, 0);
+    return (total / analytics.length).toFixed(1);
+  }, [analytics, currentShop]);
+
+  const chartData = useMemo(() => {
+    const slice = [...analytics].slice(0, 6).reverse();
+    const maxVal = Math.max(1, ...slice.map((r) => r.avgWaitMinutes));
+    return slice.map((r) => ({
+      ...r,
+      heightPct: Math.max(12, Math.round((r.avgWaitMinutes / maxVal) * 100)),
+      label: new Date(r.hourBucket).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    }));
+  }, [analytics]);
+
+  return (
+    <div className="dash-root">
+      <header className="site-nav">
+        <div className="site-nav-inner">
+          <div className="brand-link">
+            <img src="/icon.png" alt="BasFive" className="brand-icon-img" />
+            <span className="brand-wordmark">BasFive</span>
+            <span className="brand-tag">Vendor</span>
+          </div>
+
+          <div className="site-nav-actions">
+            <span className="live-chip">
+              <span className="status-dot" />
+              {lastSynced ? `Synced ${lastSynced}` : 'Live'}
+            </span>
+            <select
+              className="select"
+              style={{ width: 'auto', minWidth: 210, padding: '8px 12px' }}
+              value={selectedShopId}
+              onChange={(e) => setSelectedShopId(e.target.value)}
+            >
+              {shops.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.category})
+                </option>
+              ))}
+            </select>
+            <ThemeToggle />
+            <button type="button" className="btn btn-secondary btn-sm" onClick={fetchDashboardData}>
+              Refresh
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onLogout}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="page-container dash-body">
+        <div className="dash-head">
+          <div>
+            <h1>{currentShop ? currentShop.name : 'Queue console'}</h1>
+            <p className="dash-sub">
+              {currentShop
+                ? `${currentShop.category} · Avg ${currentShop.avgServiceMins} mins/slot · ₹${currentShop.depositAmount} refundable deposit`
+                : 'Select a shop to manage its live queue.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!nextWaiting || busyId !== null}
+            onClick={() => nextWaiting && handleCallToken(nextWaiting.id)}
+          >
+            {nextWaiting ? `Call next token (#${nextWaiting.tokenNumber})` : 'No waiting tokens'}
+          </button>
+        </div>
+
+        {feedback && (
+          <div className={`alert ${feedback.type === 'ok' ? 'alert-ok' : 'alert-err'}`}>
+            {feedback.text}
+          </div>
+        )}
+
+        <section className="kpi-grid">
+          <div className="kpi-box">
+            <div className="kpi-lbl">Waiting</div>
+            <div className="kpi-num">{waitingTokens.length}</div>
+            <div className="kpi-note">Active FIFO queue</div>
+          </div>
+          <div className="kpi-box">
+            <div className="kpi-lbl">Called now</div>
+            <div className="kpi-num amber">{calledTokens.length}</div>
+            <div className="kpi-note">{Math.round(gracePeriodMs / 60000)}-min BullMQ timer</div>
+          </div>
+          <div className="kpi-box">
+            <div className="kpi-lbl">Avg wait</div>
+            <div className="kpi-num">{avgWaitOverall}m</div>
+            <div className="kpi-note">From SQL view</div>
+          </div>
+          <div className="kpi-box">
+            <div className="kpi-lbl">Served</div>
+            <div className="kpi-num emerald">{totalServed}</div>
+            <div className="kpi-note">Completed &amp; refunded</div>
+          </div>
+        </section>
+
+        <div className="dash-grid">
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Live queue board</h2>
+                <p>Calling a token starts a persistent Redis/BullMQ delayed auto-skip job.</p>
+              </div>
+              <span className="pill pill-wait">{queue.length} active</span>
+            </div>
+
+            {calledTokens.map((item) => {
+              const cd = getCountdown(item.calledAt, gracePeriodMs, nowMs);
+              return (
+                <div className="board-now" style={{ marginBottom: 14 }} key={item.id}>
+                  <div className="board-now-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                      <div className="board-now-token">#{item.tokenNumber}</div>
+                      <div>
+                        <div className="board-now-name">{item.customerName}</div>
+                        <div className="board-timer">
+                          {cd.label} <span>until auto-skip</span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-emerald btn-sm"
+                      disabled={busyId === item.id}
+                      onClick={() => handleCheckIn(item.id)}
+                    >
+                      Check-in &amp; refund
+                    </button>
+                  </div>
+                  <div className="meter-track">
+                    <div className="meter-fill" style={{ width: `${cd.pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+
+            {queue.length === 0 ? (
+              <div className="empty-box">
+                <strong>Queue is clear</strong>
+                <p>Book a token from the BasFive mobile app and it will appear here automatically.</p>
+              </div>
+            ) : (
+              <div className="queue-rows">
+                {waitingTokens.map((item, idx) => (
+                  <div className="q-row" key={item.id}>
+                    <div className="q-row-left">
+                      <span className="q-token">#{item.tokenNumber}</span>
+                      <span className="q-avatar">{initials(item.customerName)}</span>
+                      <div>
+                        <div className="q-name">{item.customerName}</div>
+                        <div className="q-meta">
+                          <span className={`pill ${idx === 0 ? 'pill-next' : 'pill-wait'}`}>
+                            {idx === 0 ? 'Next' : `Pos #${idx + 1}`}
+                          </span>
+                          <span>
+                            Joined{' '}
+                            {new Date(item.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="q-actions">
+                      <button
+                        type="button"
+                        className="btn btn-amber btn-sm"
+                        disabled={busyId === item.id}
+                        onClick={() => handleCallToken(item.id)}
+                      >
+                        Call
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busyId === item.id}
+                        onClick={() => handleCheckIn(item.id)}
+                      >
+                        Complete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Hourly wait analytics</h2>
+                <p>
+                  PostgreSQL <code>shop_hourly_wait_analytics</code> view
+                </p>
+              </div>
+            </div>
+
+            {chartData.length > 0 && (
+              <div className="bar-chart">
+                {chartData.map((bar) => (
+                  <div className="bar-col" key={bar.hourBucket}>
+                    <span className="bar-val">{bar.avgWaitMinutes}m</span>
+                    <div className="bar-rect" style={{ height: `${bar.heightPct}%` }} />
+                    <span className="bar-lbl">{bar.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {analytics.length === 0 ? (
+              <p className="dash-sub" style={{ textAlign: 'center', padding: '18px 0' }}>
+                No completed tokens recorded yet.
+              </p>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Hour</th>
+                    <th>Served</th>
+                    <th>Avg wait</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {analytics.map((row) => (
+                    <tr key={row.hourBucket}>
+                      <td>
+                        {new Date(row.hourBucket).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </td>
+                      <td>{row.totalServed}</td>
+                      <td>{row.avgWaitMinutes} mins</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
