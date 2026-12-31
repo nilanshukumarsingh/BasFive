@@ -31,7 +31,7 @@ async function getBookingByIdempotencyKey(key) {
 // ACID PostgreSQL Transaction + Row Lock (FOR UPDATE) + Idempotency-Key
 router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => {
   const idempotencyKey = (req.headers['idempotency-key'] || '').toString().trim();
-  const { shopId } = req.body || {};
+  const { shopId, items = [] } = req.body || {};
 
   if (!idempotencyKey) {
     return res.status(400).json({ error: 'Idempotency-Key header is required' });
@@ -141,6 +141,26 @@ router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => 
         [req.user.userId, token.id, depositAmount, idempotencyKey]
       );
 
+      // 7b. Save selected menu/prep items (optional)
+      const normalizedItems = Array.isArray(items)
+        ? items
+            .map((it) => ({
+              name: String(it?.name || '').trim().slice(0, 140),
+              price: Number.isFinite(Number(it?.price)) ? Number(it.price) : null,
+              mins: Number.isFinite(Number(it?.mins)) ? Math.round(Number(it.mins)) : null,
+              qty: Math.max(1, Math.min(20, Math.round(Number(it?.qty) || 1))),
+            }))
+            .filter((it) => it.name)
+            .slice(0, 25)
+        : [];
+      for (const it of normalizedItems) {
+        await client.query(
+          `INSERT INTO token_items (token_id, name, price, mins, qty)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [token.id, it.name, it.price, it.mins, it.qty]
+        );
+      }
+
       // 8. Calculate current queue position ahead of this token
       const aheadRes = await client.query(
         `SELECT COUNT(*)::int AS ahead
@@ -167,6 +187,7 @@ router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => 
           estimatedWaitMins: aheadRes.rows[0].ahead * shop.avg_service_mins,
           depositAmount,
           avgServiceMins: shop.avg_service_mins,
+          items: normalizedItems,
           createdAt: token.created_at,
         },
         walletBalance: Number(walletRes.rows[0].wallet_balance),
@@ -234,7 +255,12 @@ router.get('/mine', authenticate, async (req, res) => {
                 WHERE t2.shop_id = t.shop_id
                   AND t2.status IN ('WAITING', 'CALLED')
                   AND t2.created_at < t.created_at
-              ) AS ahead_count
+              ) AS ahead_count,
+              COALESCE((
+                SELECT json_agg(json_build_object('name', ti.name, 'price', ti.price, 'mins', ti.mins, 'qty', ti.qty))
+                FROM token_items ti
+                WHERE ti.token_id = t.id
+              ), '[]'::json) AS items
        FROM tokens t
        JOIN shops s ON s.id = t.shop_id
        WHERE t.user_id = $1 ${filterSql}
@@ -255,6 +281,7 @@ router.get('/mine', authenticate, async (req, res) => {
         row.status === 'WAITING' ? row.ahead_count * row.avg_service_mins : 0,
       avgServiceMins: row.avg_service_mins,
       depositAmount: Number(row.deposit_amount),
+      items: Array.isArray(row.items) ? row.items : [],
       calledAt: row.called_at,
       completedAt: row.completed_at,
       createdAt: row.created_at,

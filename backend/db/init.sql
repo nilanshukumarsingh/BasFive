@@ -45,7 +45,17 @@ CREATE TABLE IF NOT EXISTS tokens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Double-Entry Style Ledger Transactions with Idempotency Key
+-- 4. Selected menu items / prep list attached to a token
+CREATE TABLE IF NOT EXISTS token_items (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    token_id UUID NOT NULL REFERENCES tokens(id) ON DELETE CASCADE,
+    name VARCHAR(140) NOT NULL,
+    price NUMERIC(10, 2),
+    mins INT,
+    qty INT NOT NULL DEFAULT 1 CHECK (qty > 0)
+);
+
+-- 5. Double-Entry Style Ledger Transactions with Idempotency Key
 CREATE TABLE IF NOT EXISTS ledger_transactions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

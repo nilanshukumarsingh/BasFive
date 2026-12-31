@@ -298,6 +298,11 @@ export default function VendorDashboard({ user, onLogout }) {
                             })}
                           </span>
                         </div>
+                        {item.items?.length > 0 && (
+                          <div style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 4 }}>
+                            Prep: {item.items.map((it) => `${it.qty}× ${it.name}`).join(', ')}
+                          </div>
+                        )}
                       </div>
                     </div>
 

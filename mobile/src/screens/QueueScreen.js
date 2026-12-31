@@ -159,13 +159,23 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     setError('');
     setMessage('');
     try {
+      const selectedItems = services
+        .filter((s) => (cart[s.name] || 0) > 0)
+        .map((s) => ({
+          name: s.name,
+          price: s.price,
+          mins: s.mins,
+          qty: cart[s.name],
+        }));
+
       const { data } = await api.post(
         '/api/tokens/book',
-        { shopId: shop.id },
+        { shopId: shop.id, items: selectedItems },
         { headers: { 'Idempotency-Key': idempotencyKeyRef.current } }
       );
       setMessage(data.message);
       setActiveToken(data.token);
+      setCart({});
       if (typeof data.walletBalance === 'number') {
         onUserUpdate({ ...user, walletBalance: data.walletBalance });
       }
@@ -344,6 +354,11 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 ? 'Head to the counter before the 5-min timer expires.'
                 : `Position #${activeToken.position} · ₹${shop.depositAmount} refunded on check-in.`}
             </Text>
+            {activeToken.items?.length > 0 ? (
+              <Text style={[styles.liveFoot, { color: colors.text, marginTop: 6, fontWeight: '600' }]}>
+                Order: {activeToken.items.map((it) => `${it.qty}× ${it.name}`).join(', ')}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 

@@ -74,7 +74,12 @@ router.get('/:id/queue', async (req, res) => {
     const queueRes = await query(
       `SELECT t.id, t.token_number, t.status, t.called_at, t.created_at,
               u.name AS customer_name, u.id AS user_id,
-              u.phone AS customer_phone, u.avatar_url, u.avatar_verified
+              u.phone AS customer_phone, u.avatar_url, u.avatar_verified,
+              COALESCE((
+                SELECT json_agg(json_build_object('name', ti.name, 'price', ti.price, 'mins', ti.mins, 'qty', ti.qty))
+                FROM token_items ti
+                WHERE ti.token_id = t.id
+              ), '[]'::json) AS items
        FROM tokens t
        JOIN users u ON u.id = t.user_id
        WHERE t.shop_id = $1
@@ -103,6 +108,7 @@ router.get('/:id/queue', async (req, res) => {
         customerPhone: row.customer_phone || null,
         avatarUrl: row.avatar_url || null,
         avatarVerified: Boolean(row.avatar_verified),
+        items: Array.isArray(row.items) ? row.items : [],
         userId: row.user_id,
         calledAt: row.called_at,
         createdAt: row.created_at,
