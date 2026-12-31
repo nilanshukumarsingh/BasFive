@@ -147,7 +147,7 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackH
               <p className="auth-sub">
                 Welcome, <strong>{customerSuccess.name}</strong>. Your wallet starts with{' '}
                 <strong>₹{customerSuccess.walletBalance.toFixed(2)}</strong>. Sign in on the
-                BasFive React Native app to book your first token.
+                BasFive mobile app to book your first token.
               </p>
               <button
                 type="button"

@@ -305,13 +305,13 @@ export default function LandingPage({ onLogin, onSignup }) {
             <div className="lp-showcase-media">
               <img
                 src="/phone-showcase.jpg"
-                alt="BasFive React Native customer mobile app showing Token #15 live countdown and Ask Shop AI"
+                alt="BasFive customer mobile app showing Token #15 live countdown and Ask Shop AI"
                 className="lp-showcase-img"
               />
             </div>
 
             <div className="lp-showcase-copy">
-              <span className="lp-micro">REACT NATIVE · EXPO MOBILE APP</span>
+              <span className="lp-micro">BASFIVE MOBILE APP</span>
               <h2>Your live queue, right in your pocket.</h2>
               <p>
                 Search nearby salons, clinics, or canteens, hold a token with a ₹20 refundable
@@ -410,7 +410,7 @@ export default function LandingPage({ onLogin, onSignup }) {
           {perspective === 'customer' ? (
             <div className="lp-perspective">
               <div className="lp-persp-copy">
-                <h3>React Native (Expo) + Grounded Shop AI</h3>
+                <h3>Customer Mobile App + Shop AI</h3>
                 <p>
                   Customers filter nearby shops using memoized lists (<code>useMemo</code> /{' '}
                   <code>useCallback</code> / <code>React.memo</code>), book with a generated{' '}
@@ -455,7 +455,7 @@ export default function LandingPage({ onLogin, onSignup }) {
           ) : (
             <div className="lp-perspective">
               <div className="lp-persp-copy">
-                <h3>ReactJS Vendor Command Center</h3>
+                <h3>Vendor Command Center</h3>
                 <p>
                   One screen, zero clutter. See every waiting customer, call the next token
                   with one tap, monitor the 5-minute BullMQ countdown bar, and inspect hourly
