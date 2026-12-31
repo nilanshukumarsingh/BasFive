@@ -164,7 +164,57 @@ VALUES
         15,
         20.00,
         'Services: Screen Replacement (quote after check), Battery Swap Rs 800 (20 mins), Charging Port Repair Rs 450 (20 mins), OS & SSD Upgrade Rs 600 (30 mins), Keyboard Replacement Rs 900 (25 mins), Thermal Paste Cleaning Rs 400 (20 mins), Tempered Glass Install Rs 150 (5 mins), Data Backup & Transfer Rs 350 (25 mins), Speaker & Mic Fix Rs 380 (15 mins), RAM Upgrade Labor Rs 250 (15 mins), Water Damage Check Rs 300 (20 mins), Virus & Tune-up Rs 300 (20 mins). Timings: 11 AM to 8 PM. Policy: Free diagnostic check on valid token. Rs 20 deposit is refunded upon check-in at the desk. 5-minute grace timer applies after your token is called.',
-        TRUE
+        TRUE,
+        28.6152,
+        77.2115
+    ),
+    (
+        'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
+        '22222222-2222-2222-2222-222222222222',
+        'Scissors & Soul Lounge',
+        'Salon',
+        14,
+        30.00,
+        'Services: Precision Haircut Rs 250 (20 mins), Classic Shave Rs 120 (12 mins), Fade & Beard Sculpt Rs 320 (30 mins), Keratin Express Rs 800 (45 mins), De-Tan Cleanup Rs 400 (25 mins), Scalp Detox Rs 350 (20 mins), Grey Blending Rs 500 (30 mins), Eyebrow Threading Rs 60 (5 mins), Party Styling Rs 300 (20 mins), Aromatherapy Head Massage Rs 220 (18 mins). Timings: 10:30 AM to 9:30 PM. Policy: Rs 30 deposit is refunded on arrival. 5-minute grace timer starts once your token is called.',
+        TRUE,
+        28.6190,
+        77.2140
+    ),
+    (
+        'ffffffff-ffff-ffff-ffff-ffffffffffff',
+        '22222222-2222-2222-2222-222222222222',
+        'CarePlus Diagnostic & Physio',
+        'Clinic',
+        12,
+        25.00,
+        'Services: Complete Blood Count Rs 350 (10 mins), Thyroid Profile Rs 550 (10 mins), Vitamin D Test Rs 900 (10 mins), Physio Consultation Rs 400 (20 mins), Back Pain Session Rs 500 (25 mins), ECG Screening Rs 300 (10 mins), Lipid Profile Rs 650 (10 mins), Fasting Sugar Test Rs 100 (5 mins), Doctor Report Review Rs 200 (10 mins), Sports Taping Rs 250 (15 mins). Timings: 7 AM to 1 PM and 4 PM to 8 PM. Policy: Fasting recommended for lipid/sugar panels. Rs 25 refundable deposit on check-in.',
+        TRUE,
+        28.6105,
+        77.2062
+    ),
+    (
+        '10101010-1010-1010-1010-101010101010',
+        '22222222-2222-2222-2222-222222222222',
+        'Midnight Chai & Roll Co.',
+        'Canteen',
+        6,
+        20.00,
+        'Services: Kulhad Chai Rs 20 (2 mins), Adrak Chai Rs 20 (2 mins), Chicken Tikka Roll Rs 110 (7 mins), Double Egg Roll Rs 75 (6 mins), Peri Peri Fries Rs 80 (5 mins), Tandoori Momos Rs 90 (6 mins), Steamed Veg Momos Rs 60 (4 mins), Aloo Paratha + Curd Rs 70 (7 mins), Oreo Shake Rs 95 (4 mins), Classic Cold Coffee Rs 75 (3 mins), Bun Omelette Rs 55 (5 mins), Schezwan Noodles Rs 85 (6 mins). Timings: 12 PM to 3 AM daily. Policy: Pickup at Window 1 with your QR pass. Rs 20 refunded instantly on pickup.',
+        TRUE,
+        28.6168,
+        77.2045
+    ),
+    (
+        '20202020-2020-2020-2020-202020202020',
+        '22222222-2222-2222-2222-222222222222',
+        'ByteCraft Mobile & Mac Care',
+        'Repair',
+        18,
+        50.00,
+        'Services: iPhone Display Check Rs 200 (15 mins), MacBook Battery Health Check Rs 250 (15 mins), Logic Board Diagnostics Rs 500 (30 mins), USB-C Port Cleaning Rs 150 (10 mins), Back Glass Replacement (quote after check), Camera Lens Swap Rs 750 (25 mins), Speaker Deep Clean Rs 200 (15 mins), Thermal Repaste (Laptop) Rs 650 (35 mins), OS Reinstall & Recovery Rs 700 (40 mins), Matte Screen Guard Rs 250 (5 mins). Timings: 10:30 AM to 8:30 PM. Policy: Rs 50 deposit refunded at the service desk on check-in. 5-minute grace period applies.',
+        TRUE,
+        28.6122,
+        77.2170
     )
 ON CONFLICT (id) DO NOTHING;
 
