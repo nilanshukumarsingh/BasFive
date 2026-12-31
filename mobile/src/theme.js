@@ -11,8 +11,8 @@ export const SAFE_TOP =
 export const SAFE_BOTTOM =
   Platform.OS === 'android' ? 42 : Platform.OS === 'ios' ? 28 : 16;
 
-// Single source of truth for BasFive mobile design tokens
-export const colors = {
+// Sleek Obsidian Dark Palette
+export const darkColors = {
   bg: '#0c0d10',
   backdrop: '#060709',
   surface: '#14161c',
@@ -40,6 +40,44 @@ export const colors = {
   dangerSoft: 'rgba(239,68,68,0.15)',
   dangerBorder: 'rgba(239,68,68,0.35)',
 };
+
+// Cute Warm Cream / Peach-Milk Light Palette
+export const lightColors = {
+  bg: '#FFF8F3',
+  backdrop: '#F3EAE3',
+  surface: '#FFFFFF',
+  surface2: '#FBEFE6',
+  border: '#EEDFD4',
+  borderStrong: '#E2CBBC',
+
+  text: '#1F1815',
+  textSecondary: '#4E413B',
+  muted: '#86736A',
+
+  vermilion: '#F05D23',
+  vermilionSoft: '#FFF0E8',
+  vermilionBorder: '#FBCAB3',
+
+  emerald: '#0B8F63',
+  emeraldSoft: '#E8FBF3',
+  emeraldBorder: '#AEE8CE',
+
+  amber: '#C46D09',
+  amberSoft: '#FFF6E5',
+  amberBorder: '#F8D89E',
+
+  danger: '#D63D3D',
+  dangerSoft: '#FDEEEE',
+  dangerBorder: '#F5C2C2',
+};
+
+// Default mutable export (kept synced by ThemeProvider for existing imports)
+export const colors = { ...darkColors };
+
+export function applyThemePalette(mode) {
+  const src = mode === 'light' ? lightColors : darkColors;
+  Object.assign(colors, src);
+}
 
 export function getWaitTone(mins) {
   if (mins <= 10) return { fg: colors.emerald, bg: colors.emeraldSoft, label: 'Fast' };

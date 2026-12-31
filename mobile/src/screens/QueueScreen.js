@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,6 +16,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { io } from 'socket.io-client';
 import { api, API_BASE, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
+import { getShopImage } from '../utils/shopImages';
 import { getLeaveCue } from '../utils/eta';
 import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
@@ -300,6 +302,13 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
         contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 104 }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Editorial Shop Cover Image */}
+        <Image
+          source={getShopImage(shop.category)}
+          style={styles.coverImg}
+          resizeMode="cover"
+        />
+
         {/* Editorial Shop Title */}
         <View style={styles.heroSection}>
           <View style={styles.statusLine}>
@@ -793,6 +802,12 @@ const styles = StyleSheet.create({
   aiTriggerText: { color: colors.text, fontSize: 12.5, fontWeight: '700' },
 
   scroll: { flex: 1, paddingHorizontal: 20 },
+  coverImg: {
+    width: '100%',
+    height: 168,
+    borderRadius: 16,
+    marginBottom: 14,
+  },
 
   /* Open Hero */
   heroSection: {

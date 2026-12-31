@@ -1,69 +1,77 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors, getWaitTone } from '../theme';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useAppTheme } from '../context/ThemeContext';
+import { getShopImage } from '../utils/shopImages';
+import { getWaitTone } from '../theme';
 
 /**
- * Clean, open editorial shop row — zero heavy box borders, full untruncated
- * shop names, right-aligned wait metric, and optional live GPS distance.
+ * Visual editorial shop row with real category photography, full untruncated
+ * shop title, wait-time badge, live GPS distance, and favorite toggle.
  */
 function ShopCard({ shop, distanceKm, walkMins, isFavorite = false, onToggleFavorite, onPress }) {
+  const { palette } = useAppTheme();
   const tone = getWaitTone(shop.estimatedWaitMins);
+  const imgSource = getShopImage(shop.category);
 
   return (
     <TouchableOpacity
-      style={styles.row}
-      activeOpacity={0.72}
+      style={[
+        styles.row,
+        { borderBottomColor: palette.border },
+      ]}
+      activeOpacity={0.78}
       onPress={() => onPress(shop)}
     >
-      {/* Left main info — plenty of room so shop names never truncate awkwardly */}
+      {/* Real Editorial Thumbnail */}
+      <View style={styles.thumbWrap}>
+        <Image source={imgSource} style={styles.thumb} resizeMode="cover" />
+        <View
+          style={[
+            styles.thumbBadge,
+            { backgroundColor: shop.isOpen ? palette.emerald : palette.danger },
+          ]}
+        >
+          <Text style={styles.thumbBadgeText}>{shop.isOpen ? 'OPEN' : 'OFF'}</Text>
+        </View>
+      </View>
+
+      {/* Main Info */}
       <View style={styles.main}>
-        <View style={styles.kickerRow}>
-          <View
-            style={[
-              styles.statusDot,
-              { backgroundColor: shop.isOpen ? colors.emerald : colors.danger },
-            ]}
-          />
-          <Text style={styles.kicker}>
+        <View style={styles.topLine}>
+          <Text style={[styles.kicker, { color: palette.muted }]}>
             {shop.category.toUpperCase()}
-            {!shop.isOpen ? ' · CLOSED' : ''}
             {distanceKm !== null && distanceKm !== undefined
               ? ` · ${distanceKm < 1 ? `${Math.round(distanceKm * 1000)}m` : `${distanceKm.toFixed(1)} km`}`
               : ''}
           </Text>
+          {onToggleFavorite ? (
+            <TouchableOpacity
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={(e) => {
+                e?.stopPropagation?.();
+                onToggleFavorite(shop.id);
+              }}
+            >
+              <Text style={[styles.favGlyph, { color: isFavorite ? palette.vermilion : palette.muted }]}>
+                {isFavorite ? '♥' : '♡'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
-        <Text style={styles.name}>{shop.name}</Text>
+        <Text style={[styles.name, { color: palette.text }]}>{shop.name}</Text>
 
-        <Text style={styles.meta}>
-          {shop.waitingCount} waiting · Avg {shop.avgServiceMins}m/slot · ₹{shop.depositAmount} hold
-          {walkMins ? ` · ~${walkMins}m walk` : ''}
-        </Text>
-      </View>
-
-      {/* Right metric column + favorite heart */}
-      <View style={styles.rightCol}>
-        <View style={[styles.waitBox, { backgroundColor: tone.bg }]}>
-          <Text style={[styles.waitNum, { color: tone.fg }]}>
-            {shop.estimatedWaitMins}m
-          </Text>
-          <Text style={[styles.waitLbl, { color: tone.fg }]}>wait</Text>
-        </View>
-
-        {onToggleFavorite ? (
-          <TouchableOpacity
-            style={styles.favBtn}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            onPress={(e) => {
-              e?.stopPropagation?.();
-              onToggleFavorite(shop.id);
-            }}
-          >
-            <Text style={[styles.favGlyph, isFavorite && styles.favActive]}>
-              {isFavorite ? '♥' : '♡'}
+        <View style={styles.bottomLine}>
+          <View style={[styles.waitChip, { backgroundColor: tone.bg }]}>
+            <Text style={[styles.waitText, { color: tone.fg }]}>
+              ~{shop.estimatedWaitMins}m wait
             </Text>
-          </TouchableOpacity>
-        ) : null}
+          </View>
+          <Text style={[styles.meta, { color: palette.muted }]}>
+            {shop.waitingCount} in line · ₹{shop.depositAmount}
+            {walkMins ? ` · ${walkMins}m walk` : ''}
+          </Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -75,75 +83,76 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 14,
-    paddingVertical: 16,
+    gap: 13,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.07)',
+  },
+  thumbWrap: {
+    width: 92,
+    height: 82,
+    borderRadius: 14,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  thumb: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbBadge: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  thumbBadgeText: {
+    color: '#fff',
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
   },
   main: {
     flex: 1,
     gap: 4,
   },
-  kickerRow: {
+  topLine: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 6,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 999,
   },
   kicker: {
-    color: colors.muted,
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
-  name: {
-    color: colors.text,
-    fontSize: 17.5,
-    fontWeight: '800',
-    letterSpacing: -0.35,
-    lineHeight: 22,
-  },
-  meta: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    opacity: 0.82,
-    lineHeight: 17,
-  },
-  rightCol: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  waitBox: {
-    minWidth: 58,
-    paddingVertical: 7,
-    paddingHorizontal: 9,
-    borderRadius: 11,
-    alignItems: 'center',
-  },
-  waitNum: {
-    fontSize: 15.5,
-    fontWeight: '900',
-    lineHeight: 17,
-  },
-  waitLbl: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    opacity: 0.9,
-  },
-  favBtn: {
-    paddingHorizontal: 4,
-  },
   favGlyph: {
     fontSize: 17,
-    color: colors.muted,
   },
-  favActive: {
-    color: colors.vermilion,
+  name: {
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    lineHeight: 20,
+  },
+  bottomLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+    flexWrap: 'wrap',
+  },
+  waitChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  waitText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  meta: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
 });

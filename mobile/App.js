@@ -9,6 +9,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from './src/api';
+import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
 import { colors } from './src/theme';
 import BottomTabBar from './src/components/BottomTabBar';
 import WelcomeScreen from './src/screens/WelcomeScreen';
@@ -19,7 +20,8 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
-export default function App() {
+function AppContent() {
+  const { mode, palette } = useAppTheme();
   const [booting, setBooting] = useState(true);
   const [showWelcome, setShowWelcome] = useState(true);
   const [user, setUser] = useState(null);
@@ -150,18 +152,37 @@ export default function App() {
 
   if (Platform.OS === 'web' && width > 500) {
     return (
-      <View style={styles.webBackdrop}>
-        <StatusBar style="light" />
-        <View style={styles.webPhoneFrame}>{body}</View>
+      <View style={[styles.webBackdrop, { backgroundColor: palette.backdrop }]}>
+        <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
+        <View
+          key={mode}
+          style={[
+            styles.webPhoneFrame,
+            {
+              backgroundColor: palette.bg,
+              borderColor: palette.borderStrong,
+            },
+          ]}
+        >
+          {body}
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={styles.nativeRoot}>
-      <StatusBar style="light" />
+    <View key={mode} style={[styles.nativeRoot, { backgroundColor: palette.bg }]}>
+      <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
       {body}
     </View>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AppContent />
+    </ThemeProvider>
   );
 }
 

@@ -13,11 +13,13 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
 import { clearGeminiKey, getGeminiKey, saveGeminiKey } from '../utils/aiKeyStore';
+import { useAppTheme } from '../context/ThemeContext';
 import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const PREFS_KEY = 'basfive_notify_prefs';
 
 export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout }) {
+  const { mode, palette, toggleTheme } = useAppTheme();
   const [name, setName] = useState(user.name || '');
   const [phone, setPhone] = useState(user.phone || '');
   const [emailAlerts, setEmailAlerts] = useState(
@@ -128,6 +130,29 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
         contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 36 }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Appearance Theme Switcher */}
+        <Text style={styles.groupLabel}>APPEARANCE</Text>
+        <View style={styles.section}>
+          <View style={[styles.toggleRow, { borderBottomWidth: 0 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: palette.text }]}>
+                {mode === 'light' ? 'Cute Light Mode' : 'Obsidian Dark Mode'}
+              </Text>
+              <Text style={[styles.rowSub, { color: palette.muted }]}>
+                {mode === 'light'
+                  ? 'Warm cream & peach aesthetic'
+                  : 'Sleek high-contrast dark theme'}
+              </Text>
+            </View>
+            <Switch
+              value={mode === 'light'}
+              onValueChange={toggleTheme}
+              trackColor={{ false: '#2a2e38', true: palette.vermilion }}
+              thumbColor="#fff"
+            />
+          </View>
+        </View>
+
         {/* Account Section */}
         <Text style={styles.groupLabel}>ACCOUNT</Text>
         <View style={styles.section}>

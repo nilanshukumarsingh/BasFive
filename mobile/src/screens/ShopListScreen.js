@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
+import { useAppTheme } from '../context/ThemeContext';
+import { getShopImage } from '../utils/shopImages';
 import { haversineKm } from '../utils/eta';
 import { colors, SAFE_TOP } from '../theme';
 
@@ -21,6 +24,7 @@ const CATEGORIES = ['All', 'Saved', 'Salon', 'Clinic', 'Canteen', 'Repair'];
 const FAV_KEY = 'basfive_favorite_shops';
 
 export default function ShopListScreen({ user, activeTokens = [], onSelectShop }) {
+  const { mode, palette, toggleTheme } = useAppTheme();
   const [shops, setShops] = useState([]);
   const [favorites, setFavorites] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -185,25 +189,46 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   const openCount = useMemo(() => shops.filter((s) => s.isOpen).length, [shops]);
 
   return (
-    <View style={styles.container}>
-      {/* Top Location + Wallet Bar */}
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      {/* Top Location + Theme Toggle + Wallet Bar */}
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.locationBtn}
           activeOpacity={0.75}
           onPress={requestUserLocation}
         >
-          <View style={styles.locDot} />
+          <View style={[styles.locDot, { backgroundColor: palette.vermilion }]} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.greeting}>Hi, {user.name.split(' ')[0]}</Text>
-            <Text style={styles.locText} numberOfLines={1}>
+            <Text style={[styles.greeting, { color: palette.text }]}>
+              Hi, {user.name.split(' ')[0]}
+            </Text>
+            <Text style={[styles.locText, { color: palette.vermilion }]} numberOfLines={1}>
               {locating ? 'Detecting location...' : locationLabel}
             </Text>
           </View>
         </TouchableOpacity>
 
-        <View style={styles.walletPill}>
-          <Text style={styles.walletText}>₹{Number(user.walletBalance).toFixed(0)}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            style={[
+              styles.themeBtn,
+              { backgroundColor: palette.surface, borderColor: palette.borderStrong },
+            ]}
+            onPress={toggleTheme}
+            accessibilityLabel="Toggle light or dark mode"
+          >
+            <Text style={{ fontSize: 15 }}>{mode === 'dark' ? '☀' : '☾'}</Text>
+          </TouchableOpacity>
+          <View
+            style={[
+              styles.walletPill,
+              { backgroundColor: palette.emeraldSoft, borderColor: palette.emeraldBorder },
+            ]}
+          >
+            <Text style={[styles.walletText, { color: palette.emerald }]}>
+              ₹{Number(user.walletBalance).toFixed(0)}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -239,11 +264,14 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
 
       {/* Minimal Search Input */}
       <TextInput
-        style={styles.search}
+        style={[
+          styles.search,
+          { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+        ]}
         value={searchQuery}
         onChangeText={setSearchQuery}
         placeholder="Search salon, clinic, canteen, beard..."
-        placeholderTextColor="#64748b"
+        placeholderTextColor={palette.muted}
       />
 
       {/* Horizontal Category Filter Bar */}
@@ -256,10 +284,23 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
           {CATEGORIES.map((cat) => (
             <TouchableOpacity
               key={cat}
-              style={[styles.chip, category === cat && styles.chipActive]}
+              style={[
+                styles.chip,
+                { borderColor: palette.borderStrong },
+                category === cat && {
+                  backgroundColor: palette.vermilion,
+                  borderColor: palette.vermilion,
+                },
+              ]}
               onPress={() => setCategory(cat)}
             >
-              <Text style={[styles.chipText, category === cat && styles.chipTextActive]}>
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: category === cat ? '#fff' : palette.textSecondary },
+                  category === cat && styles.chipTextActive,
+                ]}
+              >
                 {cat === 'Saved' && favorites.length > 0
                   ? `♥ Saved (${favorites.length})`
                   : cat === 'Saved'
@@ -282,15 +323,29 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
             {enrichedShops.slice(0, 3).map((s) => (
               <TouchableOpacity
                 key={`feat-${s.id}`}
-                style={styles.featCard}
-                activeOpacity={0.82}
+                style={[
+                  styles.featCard,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+                activeOpacity={0.85}
                 onPress={() => handleSelectShop(s)}
               >
-                <Text style={styles.featTag}>{s.category.toUpperCase()}</Text>
-                <Text style={styles.featName} numberOfLines={1}>{s.name}</Text>
-                <Text style={styles.featMeta}>
-                  ~{s.estimatedWaitMins}m wait · ₹{s.depositAmount} hold
-                </Text>
+                <Image
+                  source={getShopImage(s.category)}
+                  style={styles.featImg}
+                  resizeMode="cover"
+                />
+                <View style={styles.featBody}>
+                  <Text style={[styles.featTag, { color: palette.vermilion }]}>
+                    {s.category.toUpperCase()}
+                  </Text>
+                  <Text style={[styles.featName, { color: palette.text }]} numberOfLines={1}>
+                    {s.name}
+                  </Text>
+                  <Text style={[styles.featMeta, { color: palette.muted }]}>
+                    ~{s.estimatedWaitMins}m wait · ₹{s.depositAmount}
+                  </Text>
+                </View>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -298,17 +353,17 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
       ) : null}
 
       {/* Sort & Open Count Hairline Row */}
-      <View style={styles.sortRow}>
-        <Text style={styles.resultCount}>
+      <View style={[styles.sortRow, { borderBottomColor: palette.border }]}>
+        <Text style={[styles.resultCount, { color: palette.muted }]}>
           {openCount} open · {filteredShops.length} shown
         </Text>
         <View style={styles.sortBtns}>
           <TouchableOpacity onPress={() => setSortBy('wait')}>
-            <Text style={[styles.sortText, sortBy === 'wait' && styles.sortTextActive]}>
+            <Text style={[styles.sortText, { color: sortBy === 'wait' ? palette.text : palette.muted }, sortBy === 'wait' && styles.sortTextActive]}>
               Fastest
             </Text>
           </TouchableOpacity>
-          <Text style={styles.sortSep}>·</Text>
+          <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
           <TouchableOpacity
             onPress={() => {
               if (!coords) {
@@ -318,13 +373,13 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
               }
             }}
           >
-            <Text style={[styles.sortText, sortBy === 'nearest' && styles.sortTextActive]}>
+            <Text style={[styles.sortText, { color: sortBy === 'nearest' ? palette.text : palette.muted }, sortBy === 'nearest' && styles.sortTextActive]}>
               Nearest
             </Text>
           </TouchableOpacity>
-          <Text style={styles.sortSep}>·</Text>
+          <Text style={[styles.sortSep, { color: palette.muted }]}>·</Text>
           <TouchableOpacity onPress={() => setSortBy('name')}>
-            <Text style={[styles.sortText, sortBy === 'name' && styles.sortTextActive]}>
+            <Text style={[styles.sortText, { color: sortBy === 'name' ? palette.text : palette.muted }, sortBy === 'name' && styles.sortTextActive]}>
               A–Z
             </Text>
           </TouchableOpacity>
@@ -455,14 +510,27 @@ const styles = StyleSheet.create({
   emptyBox: { paddingVertical: 40, alignItems: 'center' },
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
   emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4, textAlign: 'center' },
-  featCard: {
-    width: 178,
-    padding: 13,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+  themeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    gap: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featCard: {
+    width: 176,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+  },
+  featImg: {
+    width: '100%',
+    height: 88,
+  },
+  featBody: {
+    padding: 10,
+    gap: 2,
   },
   featTag: { color: colors.vermilion, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.9 },
   featName: { color: colors.text, fontSize: 13.5, fontWeight: '800' },

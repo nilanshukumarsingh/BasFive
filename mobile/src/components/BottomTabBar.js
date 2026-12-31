@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors, SAFE_BOTTOM } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { SAFE_BOTTOM } from '../theme';
 
 const TABS = [
   { key: 'discover', label: 'Discover', glyph: '◎' },
@@ -9,8 +10,9 @@ const TABS = [
 ];
 
 export default function BottomTabBar({ activeTab, onChange, activeCount = 0 }) {
+  const { palette } = useAppTheme();
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
       {TABS.map((tab) => {
         const focused = activeTab === tab.key;
         return (
@@ -21,19 +23,23 @@ export default function BottomTabBar({ activeTab, onChange, activeCount = 0 }) {
             onPress={() => onChange(tab.key)}
           >
             <View style={styles.glyphWrap}>
-              <Text style={[styles.glyph, focused && styles.glyphActive]}>
+              <Text style={[styles.glyph, { color: focused ? palette.vermilion : palette.muted }]}>
                 {tab.glyph}
               </Text>
               {tab.key === 'tokens' && activeCount > 0 ? (
-                <View style={styles.countDot}>
+                <View style={[styles.countDot, { backgroundColor: palette.vermilion }]}>
                   <Text style={styles.countText}>{activeCount}</Text>
                 </View>
               ) : null}
             </View>
-            <Text style={[styles.label, focused && styles.labelActive]}>
+            <Text style={[styles.label, { color: focused ? palette.text : palette.muted }, focused && styles.labelActive]}>
               {tab.label}
             </Text>
-            {focused ? <View style={styles.indicator} /> : <View style={styles.indicatorSpacer} />}
+            {focused ? (
+              <View style={[styles.indicator, { backgroundColor: palette.vermilion }]} />
+            ) : (
+              <View style={styles.indicatorSpacer} />
+            )}
           </TouchableOpacity>
         );
       })}
@@ -44,9 +50,7 @@ export default function BottomTabBar({ activeTab, onChange, activeCount = 0 }) {
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.border,
     paddingTop: 10,
     paddingBottom: SAFE_BOTTOM,
     paddingHorizontal: 10,
@@ -62,25 +66,18 @@ const styles = StyleSheet.create({
   },
   glyph: {
     fontSize: 18,
-    color: colors.muted,
-  },
-  glyphActive: {
-    color: colors.vermilion,
   },
   label: {
     fontSize: 11,
     fontWeight: '600',
-    color: colors.muted,
   },
   labelActive: {
-    color: colors.text,
     fontWeight: '800',
   },
   indicator: {
     width: 18,
     height: 2.5,
     borderRadius: 999,
-    backgroundColor: colors.vermilion,
     marginTop: 3,
   },
   indicatorSpacer: {
@@ -94,7 +91,6 @@ const styles = StyleSheet.create({
     minWidth: 16,
     height: 16,
     borderRadius: 999,
-    backgroundColor: colors.vermilion,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
