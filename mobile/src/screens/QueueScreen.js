@@ -56,10 +56,11 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const [selectedBarIdx, setSelectedBarIdx] = useState(null);
   const [cart, setCart] = useState({}); // { [serviceName]: quantity }
   const [menuSearch, setMenuSearch] = useState('');
+  const [menuExpanded, setMenuExpanded] = useState(false);
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const [showPolicy, setShowPolicy] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [countdownSecs, setCountdownSecs] = useState(0);
@@ -97,6 +98,15 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
     if (!q) return services;
     return services.filter((s) => s.name.toLowerCase().includes(q));
   }, [services, menuSearch]);
+
+  // Keep the page compact when a shop has 10–15+ menu items (show 4 initially)
+  const MENU_PREVIEW_LIMIT = 4;
+  const isSearchingMenu = menuSearch.trim().length > 0;
+  const visibleServices = useMemo(() => {
+    if (isSearchingMenu || menuExpanded) return filteredServices;
+    return filteredServices.slice(0, MENU_PREVIEW_LIMIT);
+  }, [filteredServices, isSearchingMenu, menuExpanded]);
+  const hiddenMenuCount = Math.max(0, filteredServices.length - visibleServices.length);
 
   const selectedTotals = useMemo(() => {
     let count = 0;
@@ -426,9 +436,9 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               />
             ) : null}
 
-            {filteredServices.map((svc, idx) => {
+            {visibleServices.map((svc, idx) => {
               const qty = cart[svc.name] || 0;
-              const isLast = idx === filteredServices.length - 1;
+              const isLast = idx === visibleServices.length - 1 && hiddenMenuCount === 0 && !menuExpanded;
               return (
                 <View
                   key={svc.raw}
@@ -472,6 +482,20 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 </View>
               );
             })}
+
+            {!isSearchingMenu && filteredServices.length > MENU_PREVIEW_LIMIT ? (
+              <TouchableOpacity
+                style={styles.showMoreBtn}
+                activeOpacity={0.75}
+                onPress={() => setMenuExpanded((prev) => !prev)}
+              >
+                <Text style={styles.showMoreText}>
+                  {menuExpanded
+                    ? 'Show fewer ↑'
+                    : `Show all ${filteredServices.length} options (+${hiddenMenuCount} more) ↓`}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ) : null}
 
@@ -887,6 +911,20 @@ const styles = StyleSheet.create({
   stepAct: { paddingHorizontal: 11, paddingVertical: 5 },
   stepActText: { color: '#fff', fontSize: 15, fontWeight: '900', includeFontPadding: false },
   stepQty: { color: '#fff', fontSize: 13, fontWeight: '800', minWidth: 18, textAlign: 'center' },
+  showMoreBtn: {
+    marginTop: 8,
+    paddingVertical: 11,
+    alignItems: 'center',
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  showMoreText: {
+    color: colors.vermilion,
+    fontSize: 13,
+    fontWeight: '700',
+  },
   /* Menu Rows (Zero Box Clutter) */
   menuRow: {
     flexDirection: 'row',
