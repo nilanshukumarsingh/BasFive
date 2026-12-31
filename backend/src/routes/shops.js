@@ -1,25 +1,48 @@
 const express = require('express');
+const { z } = require('zod');
 const { query } = require('../config/db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { emitShopEvent } = require('../services/socket');
 const { DEFAULT_GRACE_MS } = require('../queues/noShowQueue');
+const {
+  SHOPS_CACHE_KEY,
+  cacheGet,
+  cacheSet,
+  invalidateShopsCache,
+} = require('../utils/cache');
+
+const reviewSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  comment: z.string().trim().max(280).optional(),
+  tokenId: z.string().uuid().optional(),
+});
 
 const router = express.Router();
 
 // GET /api/shops?q=
-// Uses PostgreSQL GIN Full-Text Search (to_tsvector / plainto_tsquery) with ILIKE fallback
+// Uses Redis cache (20s TTL) + PostgreSQL GIN Full-Text Search with ILIKE fallback + ratings
 router.get('/', async (req, res) => {
   try {
     const q = (req.query.q || '').toString().trim();
+
+    if (!q) {
+      const cached = await cacheGet(SHOPS_CACHE_KEY);
+      if (cached) {
+        return res.json({ shops: cached, cached: true });
+      }
+    }
 
     let result;
     if (q) {
       result = await query(
         `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
                 s.services_and_policy, s.is_open, s.lat, s.lng, s.created_at,
-                COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
+                COUNT(DISTINCT t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count,
+                ROUND(AVG(r.rating)::numeric, 1) AS avg_rating,
+                COUNT(DISTINCT r.id)::int AS review_count
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
+         LEFT JOIN reviews r ON r.shop_id = s.id
          WHERE to_tsvector('english', s.name || ' ' || s.category || ' ' || s.services_and_policy)
                @@ plainto_tsquery('english', $1)
             OR s.name ILIKE $2
@@ -32,9 +55,12 @@ router.get('/', async (req, res) => {
       result = await query(
         `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
                 s.services_and_policy, s.is_open, s.lat, s.lng, s.created_at,
-                COUNT(t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count
+                COUNT(DISTINCT t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count,
+                ROUND(AVG(r.rating)::numeric, 1) AS avg_rating,
+                COUNT(DISTINCT r.id)::int AS review_count
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
+         LEFT JOIN reviews r ON r.shop_id = s.id
          GROUP BY s.id
          ORDER BY s.name ASC`
       );
@@ -52,9 +78,15 @@ router.get('/', async (req, res) => {
       lng: row.lng !== null && row.lng !== undefined ? Number(row.lng) : null,
       waitingCount: row.waiting_count,
       estimatedWaitMins: row.waiting_count * row.avg_service_mins,
+      avgRating: row.avg_rating !== null && row.avg_rating !== undefined ? Number(row.avg_rating) : null,
+      reviewCount: row.review_count || 0,
     }));
 
-    return res.json({ shops });
+    if (!q) {
+      await cacheSet(SHOPS_CACHE_KEY, shops, 20);
+    }
+
+    return res.json({ shops, cached: false });
   } catch (err) {
     console.error('[Shops] list error:', err);
     return res.status(500).json({ error: 'Failed to fetch shops' });
@@ -461,6 +493,79 @@ router.post('/:id/ask', async (req, res) => {
     }
     console.error('[Shops] ask error:', err);
     return res.status(500).json({ error: 'Failed to answer question' });
+  }
+});
+
+// GET /api/shops/:id/reviews
+router.get('/:id/reviews', async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const rows = await query(
+      `SELECT r.id, r.rating, r.comment, r.created_at, u.name AS user_name
+       FROM reviews r
+       JOIN users u ON u.id = r.user_id
+       WHERE r.shop_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 30`,
+      [shopId]
+    );
+    const stats = await query(
+      `SELECT ROUND(AVG(rating)::numeric, 1) AS avg_rating, COUNT(*)::int AS review_count
+       FROM reviews WHERE shop_id = $1`,
+      [shopId]
+    );
+    return res.json({
+      avgRating: stats.rows[0]?.avg_rating ? Number(stats.rows[0].avg_rating) : null,
+      reviewCount: stats.rows[0]?.review_count || 0,
+      reviews: rows.rows.map((r) => ({
+        id: r.id,
+        rating: r.rating,
+        comment: r.comment,
+        userName: r.user_name,
+        createdAt: r.created_at,
+      })),
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID' });
+    }
+    return res.status(500).json({ error: 'Failed to load reviews' });
+  }
+});
+
+// POST /api/shops/:id/reviews (CUSTOMER)
+router.post('/:id/reviews', authenticate, requireRole('CUSTOMER'), async (req, res) => {
+  const parsed = reviewSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'Rating must be an integer between 1 and 5.' });
+  }
+  try {
+    const shopId = req.params.id;
+    const { rating, comment = '', tokenId = null } = parsed.data;
+    const ins = await query(
+      `INSERT INTO reviews (shop_id, user_id, token_id, rating, comment)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, rating, comment, created_at`,
+      [shopId, req.user.userId, tokenId, rating, comment || null]
+    );
+    await invalidateShopsCache();
+    return res.status(201).json({
+      review: {
+        id: ins.rows[0].id,
+        rating: ins.rows[0].rating,
+        comment: ins.rows[0].comment,
+        userName: req.user.name,
+        createdAt: ins.rows[0].created_at,
+      },
+    });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'You already rated this visit.' });
+    }
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop or token ID' });
+    }
+    return res.status(500).json({ error: 'Failed to submit review' });
   }
 });
 

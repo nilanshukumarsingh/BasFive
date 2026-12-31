@@ -68,6 +68,9 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [selectedSlot, setSelectedSlot] = useState('Now');
+  const [ratingVal, setRatingVal] = useState(0);
+  const [ratingMsg, setRatingMsg] = useState('');
   const [aiOpen, setAiOpen] = useState(false);
   const [showPolicy, setShowPolicy] = useState(true);
   const [message, setMessage] = useState('');
@@ -202,7 +205,11 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
 
       const { data } = await api.post(
         '/api/tokens/book',
-        { shopId: shop.id, items: selectedItems },
+        {
+          shopId: shop.id,
+          items: selectedItems,
+          scheduledSlot: selectedSlot === 'Now' ? null : selectedSlot,
+        },
         { headers: { 'Idempotency-Key': idempotencyKeyRef.current } }
       );
       setMessage(data.message);
@@ -490,6 +497,42 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               </Text>
             </TouchableOpacity>
 
+            {activeToken.status === 'WAITING' ? (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={async () => {
+                  tapMedium();
+                  try {
+                    const { data } = await api.post(`/api/tokens/${activeToken.id}/cancel`);
+                    notifySuccess();
+                    setMessage(data.message);
+                    if (data.walletBalance !== undefined) {
+                      onUserUpdate({ ...user, walletBalance: data.walletBalance });
+                    }
+                    setActiveToken(null);
+                    setCountdownSecs(0);
+                    if (onTokensChanged) onTokensChanged();
+                  } catch (err) {
+                    setError(err.response?.data?.error || 'Could not cancel token');
+                  }
+                }}
+                style={{
+                  marginTop: 8,
+                  alignSelf: 'flex-start',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: colors.dangerBorder,
+                  backgroundColor: colors.dangerSoft,
+                }}
+              >
+                <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '700' }}>
+                  Cancel &amp; Refund ₹{shop.depositAmount}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
             {activeToken.status === 'CALLED' && !activeToken.graceExtended ? (
               <TouchableOpacity
                 style={styles.extendBtn}
@@ -690,6 +733,46 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
             ) : null}
           </View>
         ) : null}
+
+        {/* Quick Shop Rating Row */}
+        <View style={[styles.section, { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+          <View style={styles.sectionHead}>
+            <Text style={styles.sectionTitle}>Rate this shop</Text>
+            {shop.avgRating ? (
+              <Text style={{ color: colors.amber, fontSize: 12.5, fontWeight: '800' }}>
+                ★ {shop.avgRating} ({shop.reviewCount || 1})
+              </Text>
+            ) : null}
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+            {[1, 2, 3, 4, 5].map((star) => (
+              <TouchableOpacity
+                key={star}
+                activeOpacity={0.75}
+                onPress={async () => {
+                  tapLight();
+                  setRatingVal(star);
+                  try {
+                    await api.post(`/api/shops/${shop.id}/reviews`, { rating: star });
+                    notifySuccess();
+                    setRatingMsg(`Thanks! You rated ${star}★`);
+                  } catch (err) {
+                    setRatingMsg(err.response?.data?.error || 'Could not save rating');
+                  }
+                }}
+              >
+                <Text style={{ fontSize: 26, color: star <= ratingVal ? colors.amber : colors.borderStrong }}>
+                  ★
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          {ratingMsg ? (
+            <Text style={{ color: colors.emerald, fontSize: 12, fontWeight: '600', marginTop: 6 }}>
+              {ratingMsg}
+            </Text>
+          ) : null}
+        </View>
 
         {/* Rules & Timings (Minimal Disclosure Row) */}
         {shop.servicesAndPolicy ? (
@@ -955,6 +1038,46 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>Confirm Hold</Text>
             <Text style={styles.sheetSub}>{shop.name}</Text>
+
+            <Text style={[styles.confirmKey, { marginTop: 14, marginBottom: 8 }]}>
+              Arrival slot
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, marginBottom: 4 }}
+            >
+              {['Now', '+30 min', '+1 hr', '6:00 PM – 6:30 PM'].map((slot) => {
+                const on = selectedSlot === slot;
+                return (
+                  <TouchableOpacity
+                    key={slot}
+                    onPress={() => {
+                      tapLight();
+                      setSelectedSlot(slot);
+                    }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: on ? colors.vermilion : colors.borderStrong,
+                      backgroundColor: on ? colors.vermilionSoft : 'transparent',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: on ? colors.vermilion : colors.textSecondary,
+                        fontSize: 12,
+                        fontWeight: on ? '800' : '600',
+                      }}
+                    >
+                      {slot}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
 
             <View style={styles.confirmRows}>
               <View style={styles.confirmRow}>

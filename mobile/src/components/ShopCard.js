@@ -40,6 +40,7 @@ function ShopCard({ shop, distanceKm, walkMins, isFavorite = false, onToggleFavo
         <View style={styles.topLine}>
           <Text style={[styles.kicker, { color: palette.muted }]}>
             {shop.category.toUpperCase()}
+            {shop.avgRating ? ` · ★ ${shop.avgRating} (${shop.reviewCount || 1})` : ''}
             {distanceKm !== null && distanceKm !== undefined
               ? ` · ${distanceKm < 1 ? `${Math.round(distanceKm * 1000)}m` : `${distanceKm.toFixed(1)} km`}`
               : ''}

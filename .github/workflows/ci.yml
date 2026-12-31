@@ -34,7 +34,7 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Check JS syntax
         run: |
-          for file in $(find src -name "*.js"); do
+          for file in $(find src tests -name "*.js"); do
             node --check "$file"
           done
 

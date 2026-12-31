@@ -103,5 +103,32 @@ Password for all seeded accounts: **`demo1234`**
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+  Mobile["Mobile App"] -->|REST + Socket.IO| API["Node.js + Express API"]
+  Web["Vendor Dashboard"] -->|REST + Socket.IO| API
+  API -->|ACID Tx + Indexes + FTS| PG["PostgreSQL 16"]
+  API -->|Cache + Delayed Jobs| Redis["Redis 7 + BullMQ"]
+  API -->|RAG Grounded Q&A| LLM["Gemini / OpenAI (or Offline Fallback)"]
+```
+
+## API Docs, Security & Tests
+- **Interactive Swagger Docs**: `http://localhost:5000/api/docs` (raw JSON at `/api/docs.json`)
+- **Security**: `helmet` headers, `express-rate-limit` on `/api/auth` and `/api/tokens/book`, `zod` request validation
+- **Redis Caching**: `GET /api/shops` cached (20s TTL), automatically invalidated on booking, cancel, and check-in
+- **Integration Tests**:
+  ```bash
+  cd backend
+  npm test
+  ```
+  Covers `/health`, `/api/docs.json`, idempotent replay, partial unique index double-booking guard (`409`), full `CANCEL_REFUND`, and Redis cache hits.
+
+## Cloud Deploy Blueprint
+- Includes [`render.yaml`](./render.yaml) to deploy **BasFive API**, **PostgreSQL**, and **Redis** on Render with one blueprint import.
+
+---
+
 ## Connect
 Built by **Nilanshu Kumar Singh** — [GitHub](https://github.com/nilanshukumarsingh/BasFive) · [LinkedIn](https://www.linkedin.com/in/nilanshukumarsingh)

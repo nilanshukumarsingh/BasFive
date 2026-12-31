@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "check": "node --check src/server.js && node --check src/config/db.js && node --check src/config/redis.js && node --check src/middleware/auth.js && node --check src/queues/noShowQueue.js && node --check src/routes/auth.js && node --check src/routes/shops.js && node --check src/routes/tokens.js"
+    "test": "node --test tests/api.test.js",
+    "check": "node --check src/server.js && node --check src/config/db.js && node --check src/config/redis.js && node --check src/middleware/auth.js && node --check src/queues/noShowQueue.js && node --check src/routes/auth.js && node --check src/routes/shops.js && node --check src/routes/tokens.js && node --check src/utils/cache.js && node --check src/docs/openapi.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -14,9 +15,13 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "ioredis": "^5.4.1",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.12.0",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.6.7"
   }
 }

@@ -43,12 +43,13 @@ CREATE TABLE IF NOT EXISTS tokens (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_number INT NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'WAITING'
-        CHECK (status IN ('WAITING', 'CALLED', 'COMPLETED', 'SKIPPED')),
+        CHECK (status IN ('WAITING', 'CALLED', 'COMPLETED', 'SKIPPED', 'CANCELLED')),
     called_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     grace_extended BOOLEAN NOT NULL DEFAULT FALSE,
     grace_until TIMESTAMPTZ,
     counter_label VARCHAR(40),
+    scheduled_slot VARCHAR(40),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -68,10 +69,24 @@ CREATE TABLE IF NOT EXISTS ledger_transactions (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     token_id UUID REFERENCES tokens(id) ON DELETE SET NULL,
     amount NUMERIC(10, 2) NOT NULL CHECK (amount > 0),
-    type VARCHAR(30) NOT NULL CHECK (type IN ('DEPOSIT_HOLD', 'REFUND', 'NO_SHOW_PENALTY', 'TOP_UP')),
+    type VARCHAR(30) NOT NULL CHECK (type IN ('DEPOSIT_HOLD', 'REFUND', 'NO_SHOW_PENALTY', 'TOP_UP', 'CANCEL_REFUND')),
     idempotency_key VARCHAR(160) UNIQUE NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 6. Shop Ratings & Reviews (one review per completed visit)
+CREATE TABLE IF NOT EXISTS reviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_id UUID UNIQUE REFERENCES tokens(id) ON DELETE SET NULL,
+    rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment VARCHAR(280),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_shop_created
+    ON reviews (shop_id, created_at DESC);
 
 -- =========================================================================
 -- INDEXES (Key Interview Talking Points: Composite B-Tree, Partial Unique, GIN)

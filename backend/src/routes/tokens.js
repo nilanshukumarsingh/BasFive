@@ -9,6 +9,7 @@ const {
 const { sendQueueEmail } = require('../services/email');
 const { emitShopEvent } = require('../services/socket');
 const { signQrPayload, verifyQrPayload } = require('../utils/qr');
+const { invalidateShopsCache } = require('../utils/cache');
 
 const router = express.Router();
 
@@ -34,7 +35,7 @@ async function getBookingByIdempotencyKey(key) {
 // ACID PostgreSQL Transaction + Row Lock (FOR UPDATE) + Idempotency-Key
 router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => {
   const idempotencyKey = (req.headers['idempotency-key'] || '').toString().trim();
-  const { shopId, items = [] } = req.body || {};
+  const { shopId, items = [], scheduledSlot = null } = req.body || {};
 
   if (!idempotencyKey) {
     return res.status(400).json({ error: 'Idempotency-Key header is required' });
@@ -120,13 +121,15 @@ router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => 
       const tokenNumber = Number(nextNumRes.rows[0].next_token);
 
       // 5. Insert token (protected by partial unique index idx_tokens_one_active_per_user_shop)
+      const safeSlot = scheduledSlot ? String(scheduledSlot).trim().slice(0, 40) : null;
       const tokenRes = await client.query(
-        `INSERT INTO tokens (shop_id, user_id, token_number, status)
-         VALUES ($1, $2, $3, 'WAITING')
-         RETURNING id, shop_id, user_id, token_number, status, created_at`,
-        [shopId, req.user.userId, tokenNumber]
+        `INSERT INTO tokens (shop_id, user_id, token_number, status, scheduled_slot)
+         VALUES ($1, $2, $3, 'WAITING', $4)
+         RETURNING id, shop_id, user_id, token_number, status, scheduled_slot, created_at`,
+        [shopId, req.user.userId, tokenNumber, safeSlot]
       );
       const token = tokenRes.rows[0];
+      invalidateShopsCache().catch(() => {});
 
       // 6. Deduct refundable deposit from wallet
       const walletRes = await client.query(
@@ -672,6 +675,7 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
       })
       .catch(() => {});
 
+    await invalidateShopsCache();
     return res.json({
       message: `Token #${token.token_number} checked in. Rs ${depositAmount} deposit refunded.`,
       cancelledNoShowTimer: cancelledJob,
@@ -686,6 +690,91 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
     }
     console.error('[Tokens] checkin error:', err);
     return res.status(500).json({ error: 'Failed to check in token' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/tokens/:id/cancel (CUSTOMER)
+// Allows a customer to voluntarily cancel a WAITING token before being called and receive a full CANCEL_REFUND.
+router.post('/:id/cancel', authenticate, requireRole('CUSTOMER'), async (req, res) => {
+  const tokenId = req.params.id;
+  const client = await getClient();
+
+  try {
+    await client.query('BEGIN');
+
+    const tRes = await client.query(
+      `SELECT t.id, t.shop_id, t.user_id, t.token_number, t.status, s.deposit_amount, s.name AS shop_name
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       WHERE t.id = $1
+       FOR UPDATE OF t`,
+      [tokenId]
+    );
+    if (tRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Token not found' });
+    }
+    const token = tRes.rows[0];
+    if (token.user_id !== req.user.userId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'You can only cancel your own token' });
+    }
+    if (token.status !== 'WAITING') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: `Only WAITING tokens can be cancelled (current status: ${token.status})`,
+      });
+    }
+
+    const depositAmount = Number(token.deposit_amount);
+
+    await client.query(
+      `UPDATE tokens
+       SET status = 'CANCELLED', completed_at = NOW()
+       WHERE id = $1`,
+      [token.id]
+    );
+
+    const walletRes = await client.query(
+      `UPDATE users
+       SET wallet_balance = wallet_balance + $1
+       WHERE id = $2
+       RETURNING wallet_balance`,
+      [depositAmount, token.user_id]
+    );
+
+    await client.query(
+      `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+       VALUES ($1, $2, $3, 'CANCEL_REFUND', $4)
+       ON CONFLICT (idempotency_key) DO NOTHING`,
+      [token.user_id, token.id, depositAmount, `cancel-${token.id}`]
+    );
+
+    await client.query('COMMIT');
+    await cancelNoShowJob(token.id).catch(() => {});
+    await invalidateShopsCache();
+    emitShopEvent(token.shop_id, 'queue:updated', {
+      shopId: token.shop_id,
+      tokenId: token.id,
+      status: 'CANCELLED',
+    });
+
+    return res.json({
+      message: `Token #${token.token_number} cancelled. Rs ${depositAmount} refunded to your wallet.`,
+      tokenId: token.id,
+      status: 'CANCELLED',
+      refundedAmount: depositAmount,
+      walletBalance: Number(walletRes.rows[0].wallet_balance),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid token ID format (expected UUID)' });
+    }
+    console.error('[Tokens] cancel error:', err);
+    return res.status(500).json({ error: 'Failed to cancel token' });
   } finally {
     client.release();
   }
