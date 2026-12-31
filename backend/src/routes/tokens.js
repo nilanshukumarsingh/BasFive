@@ -6,6 +6,7 @@ const {
   cancelNoShowJob,
   DEFAULT_GRACE_MS,
 } = require('../queues/noShowQueue');
+const { sendQueueEmail } = require('../services/email');
 
 const router = express.Router();
 
@@ -295,6 +296,38 @@ router.get('/mine', authenticate, async (req, res) => {
   }
 });
 
+// GET /api/tokens/ledger (CUSTOMER) - Double-entry wallet transaction history
+router.get('/ledger', authenticate, async (req, res) => {
+  try {
+    const ledgerRes = await query(
+      `SELECT lt.id, lt.token_id, lt.amount, lt.type, lt.idempotency_key, lt.created_at,
+              t.token_number, s.name AS shop_name
+       FROM ledger_transactions lt
+       LEFT JOIN tokens t ON t.id = lt.token_id
+       LEFT JOIN shops s ON s.id = t.shop_id
+       WHERE lt.user_id = $1
+       ORDER BY lt.created_at DESC
+       LIMIT 30`,
+      [req.user.userId]
+    );
+    return res.json({
+      transactions: ledgerRes.rows.map((r) => ({
+        id: r.id,
+        tokenId: r.token_id,
+        tokenNumber: r.token_number,
+        shopName: r.shop_name || 'BasFive Wallet',
+        amount: Number(r.amount),
+        type: r.type,
+        idempotencyKey: r.idempotency_key,
+        createdAt: r.created_at,
+      })),
+    });
+  } catch (err) {
+    console.error('[Tokens] ledger error:', err);
+    return res.status(500).json({ error: 'Failed to load wallet ledger' });
+  }
+});
+
 // POST /api/tokens/:id/call (VENDOR)
 // Sets status='CALLED', called_at=NOW(), and schedules a 5-min delayed BullMQ no-show job
 router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) => {
@@ -316,6 +349,26 @@ router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) =
 
     const token = updateRes.rows[0];
     await scheduleNoShowJob(token.id, DEFAULT_GRACE_MS);
+
+    // Fire-and-forget email alert if customer enabled emailAlertsEnabled
+    query(
+      `SELECT u.email, u.name, u.email_alerts_enabled, s.name AS shop_name
+       FROM users u JOIN shops s ON s.id = $2 WHERE u.id = $1`,
+      [token.user_id, token.shop_id]
+    )
+      .then((info) => {
+        const row = info.rows[0];
+        if (row?.email_alerts_enabled) {
+          sendQueueEmail({
+            to: row.email,
+            subject: `BasFive: Token #${token.token_number} Called!`,
+            text: `Hi ${row.name}, your token #${token.token_number} at ${row.shop_name} has been called. You have ${Math.round(
+              DEFAULT_GRACE_MS / 60000
+            )} minutes to check in.`,
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     return res.json({
       message: `Token #${token.token_number} called. ${Math.round(
@@ -401,6 +454,24 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
     }
 
     await client.query('COMMIT');
+
+    // Fire-and-forget refund receipt email
+    query(
+      `SELECT u.email, u.name, u.email_alerts_enabled, s.name AS shop_name
+       FROM users u JOIN shops s ON s.id = $2 WHERE u.id = $1`,
+      [token.user_id, token.shop_id]
+    )
+      .then((info) => {
+        const row = info.rows[0];
+        if (row?.email_alerts_enabled) {
+          sendQueueEmail({
+            to: row.email,
+            subject: `BasFive: ₹${depositAmount} Refunded (Token #${token.token_number})`,
+            text: `Hi ${row.name}, thanks for checking in at ${row.shop_name}. Your ₹${depositAmount} token deposit has been refunded to your BasFive wallet.`,
+          }).catch(() => {});
+        }
+      })
+      .catch(() => {});
 
     return res.json({
       message: `Token #${token.token_number} checked in. Rs ${depositAmount} deposit refunded.`,

@@ -43,6 +43,7 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
   const [keyMsg, setKeyMsg] = useState('');
 
   // Local notification preferences
+  const [ledger, setLedger] = useState([]);
   const [prefs, setPrefs] = useState({
     turnAhead: true,
     graceWarn: true,
@@ -66,6 +67,10 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
         setHasActiveKey(true);
       }
     });
+    api
+      .get('/api/tokens/ledger')
+      .then(({ data }) => setLedger(data.transactions || []))
+      .catch(() => {});
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -317,6 +322,50 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
         <Text style={styles.walletHint}>
           ₹20 deposits are held safely on booking and refunded instantly when you check in.
         </Text>
+      </View>
+
+      {/* Wallet Transaction Ledger */}
+      <View style={styles.infoCard}>
+        <Text style={styles.infoTitle}>Wallet Ledger</Text>
+        {ledger.length === 0 ? (
+          <Text style={styles.switchSub}>No transactions yet. Book a token to see holds &amp; refunds here.</Text>
+        ) : (
+          ledger.slice(0, 6).map((tx, idx) => {
+            const isRefund = tx.type === 'REFUND';
+            return (
+              <View
+                key={tx.id}
+                style={[
+                  styles.switchRow,
+                  idx === Math.min(ledger.length, 6) - 1 && { borderBottomWidth: 0 },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.switchTitle}>
+                    {tx.type === 'REFUND'
+                      ? 'Deposit Refund'
+                      : tx.type === 'NO_SHOW_PENALTY'
+                      ? 'No-Show Penalty'
+                      : 'Token Deposit Hold'}
+                  </Text>
+                  <Text style={styles.switchSub}>
+                    {tx.shopName}
+                    {tx.tokenNumber ? ` · #${tx.tokenNumber}` : ''}
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    color: isRefund ? colors.emerald : colors.vermilion,
+                    fontSize: 13.5,
+                    fontWeight: '800',
+                  }}
+                >
+                  {isRefund ? '+' : '−'}₹{tx.amount}
+                </Text>
+              </View>
+            );
+          })
+        )}
       </View>
 
       {/* Account Settings (Rename, Phone, Email Alerts) */}
