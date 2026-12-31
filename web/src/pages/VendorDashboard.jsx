@@ -29,6 +29,7 @@ export default function VendorDashboard({ user, onLogout }) {
   const [analytics, setAnalytics] = useState([]);
   const [gracePeriodMs, setGracePeriodMs] = useState(300000);
   const [busyId, setBusyId] = useState(null);
+  const [qrInput, setQrInput] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [lastSynced, setLastSynced] = useState('');
@@ -99,6 +100,26 @@ export default function VendorDashboard({ user, onLogout }) {
       }
     },
     [fetchDashboardData, notify]
+  );
+
+  const handleQrCheckIn = useCallback(
+    async (e) => {
+      e.preventDefault();
+      const payload = qrInput.trim();
+      if (!payload) return;
+      setBusyId('qr');
+      try {
+        const { data } = await api.post('/api/tokens/checkin-qr', { qrPayload: payload });
+        notify('ok', data.message);
+        setQrInput('');
+        await fetchDashboardData();
+      } catch (err) {
+        notify('err', err.response?.data?.error || 'Invalid QR payload');
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [qrInput, fetchDashboardData, notify]
   );
 
   const handleCheckIn = useCallback(
@@ -241,6 +262,26 @@ export default function VendorDashboard({ user, onLogout }) {
               </div>
               <span className="pill pill-wait">{queue.length} active</span>
             </div>
+
+            <form
+              onSubmit={handleQrCheckIn}
+              style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}
+            >
+              <input
+                className="input"
+                style={{ flex: 1, minWidth: 200 }}
+                placeholder="Paste / scan customer QR code (B5....)"
+                value={qrInput}
+                onChange={(e) => setQrInput(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="btn btn-emerald btn-sm"
+                disabled={busyId === 'qr' || !qrInput.trim()}
+              >
+                Verify QR &amp; Check-in
+              </button>
+            </form>
 
             {calledTokens.map((item) => {
               const cd = getCountdown(item.calledAt, gracePeriodMs, nowMs);

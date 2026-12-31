@@ -7,6 +7,7 @@ const {
   DEFAULT_GRACE_MS,
 } = require('../queues/noShowQueue');
 const { sendQueueEmail } = require('../services/email');
+const { signQrPayload, verifyQrPayload } = require('../utils/qr');
 
 const router = express.Router();
 
@@ -189,6 +190,7 @@ router.post('/book', authenticate, requireRole('CUSTOMER'), async (req, res) => 
           depositAmount,
           avgServiceMins: shop.avg_service_mins,
           items: normalizedItems,
+          qrPayload: signQrPayload(token.id, token.shop_id),
           createdAt: token.created_at,
         },
         walletBalance: Number(walletRes.rows[0].wallet_balance),
@@ -283,6 +285,7 @@ router.get('/mine', authenticate, async (req, res) => {
       avgServiceMins: row.avg_service_mins,
       depositAmount: Number(row.deposit_amount),
       items: Array.isArray(row.items) ? row.items : [],
+      qrPayload: signQrPayload(row.id, row.shop_id),
       calledAt: row.called_at,
       completedAt: row.completed_at,
       createdAt: row.created_at,
@@ -325,6 +328,76 @@ router.get('/ledger', authenticate, async (req, res) => {
   } catch (err) {
     console.error('[Tokens] ledger error:', err);
     return res.status(500).json({ error: 'Failed to load wallet ledger' });
+  }
+});
+
+// POST /api/tokens/checkin-qr (VENDOR)
+// Verifies HMAC-signed QR payload before checking in & refunding atomically
+router.post('/checkin-qr', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const { qrPayload } = req.body || {};
+  const verified = verifyQrPayload(qrPayload);
+  if (!verified.valid) {
+    return res.status(400).json({ error: verified.error });
+  }
+
+  const client = await getClient();
+  try {
+    const cancelledJob = await cancelNoShowJob(verified.tokenId).catch(() => false);
+    await client.query('BEGIN');
+
+    const tokenRes = await client.query(
+      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       WHERE t.id = $1 AND t.shop_id = $2
+       FOR UPDATE OF t`,
+      [verified.tokenId, verified.shopId]
+    );
+    if (tokenRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Token not found for this shop' });
+    }
+    const token = tokenRes.rows[0];
+    if (!['WAITING', 'CALLED'].includes(token.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: `Token is already ${token.status}` });
+    }
+
+    await client.query(
+      `UPDATE tokens
+       SET status = 'COMPLETED', called_at = COALESCE(called_at, NOW()), completed_at = NOW()
+       WHERE id = $1`,
+      [token.id]
+    );
+    const depositAmount = Number(token.deposit_amount);
+    const ledgerRes = await client.query(
+      `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+       VALUES ($1, $2, $3, 'REFUND', $4)
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING id`,
+      [token.user_id, token.id, depositAmount, `refund-${token.id}`]
+    );
+    if (ledgerRes.rowCount > 0) {
+      await client.query(
+        `UPDATE users SET wallet_balance = wallet_balance + $1 WHERE id = $2`,
+        [depositAmount, token.user_id]
+      );
+    }
+    await client.query('COMMIT');
+
+    return res.json({
+      verifiedQr: true,
+      message: `QR verified! Token #${token.token_number} checked in & ₹${depositAmount} refunded.`,
+      cancelledNoShowTimer: cancelledJob,
+      tokenId: token.id,
+      status: 'COMPLETED',
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Tokens] checkin-qr error:', err);
+    return res.status(500).json({ error: 'QR check-in failed' });
+  } finally {
+    client.release();
   }
 });
 

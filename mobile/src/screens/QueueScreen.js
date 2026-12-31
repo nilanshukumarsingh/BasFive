@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
 import { api, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
 import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
@@ -358,6 +359,16 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
               <Text style={[styles.liveFoot, { color: colors.text, marginTop: 6, fontWeight: '600' }]}>
                 Order: {activeToken.items.map((it) => `${it.qty}× ${it.name}`).join(', ')}
               </Text>
+            ) : null}
+
+            {activeToken.qrPayload ? (
+              <View style={styles.qrWrap}>
+                <View style={styles.qrBox}>
+                  <QRCode value={activeToken.qrPayload} size={132} />
+                </View>
+                <Text style={styles.qrHint}>Show this QR at the counter to check in &amp; refund ₹{shop.depositAmount}</Text>
+                <Text style={styles.qrCodeText}>{activeToken.qrPayload}</Text>
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -785,6 +796,10 @@ const styles = StyleSheet.create({
   stepText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
   stepTextOn: { color: colors.text, fontWeight: '700' },
   liveFoot: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+  qrWrap: { marginTop: 18, alignItems: 'center', gap: 8 },
+  qrBox: { backgroundColor: '#fff', padding: 12, borderRadius: 12 },
+  qrHint: { color: colors.muted, fontSize: 11.5, textAlign: 'center' },
+  qrCodeText: { color: 'rgba(255,255,255,0.35)', fontSize: 9.5, textAlign: 'center' },
 
   /* Flat Hairline Sections */
   section: {
