@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,9 +11,13 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, API_BASE } from '../api';
-import { colors, SAFE_TOP } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { SAFE_TOP } from '../theme';
 
 export default function LoginScreen({ onLoggedIn, onBack }) {
+  const { palette } = useAppTheme();
+  const colors = palette;
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('customer@basfive.app');
@@ -223,7 +227,7 @@ export default function LoginScreen({ onLoggedIn, onBack }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
   container: {
     flexGrow: 1,

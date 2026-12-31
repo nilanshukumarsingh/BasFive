@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Image,
@@ -9,7 +9,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const SLIDES = [
   {
@@ -52,7 +53,7 @@ const QUEUE_TOKENS = Array.from({ length: 10 }, (_, idx) => ({
 const ROW_HEIGHT = 56;
 const LOOP_ITEMS = [...QUEUE_TOKENS, ...QUEUE_TOKENS.slice(0, 4)];
 
-function QueueVisual() {
+function QueueVisual({ styles }) {
   const scrollY = useRef(new Animated.Value(0)).current;
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -146,7 +147,7 @@ function QueueVisual() {
   );
 }
 
-function TimerVisual({ tickSecs }) {
+function TimerVisual({ tickSecs, styles }) {
   const mins = String(Math.floor(tickSecs / 60)).padStart(2, '0');
   const secs = String(tickSecs % 60).padStart(2, '0');
 
@@ -183,7 +184,7 @@ function TimerVisual({ tickSecs }) {
   );
 }
 
-function ChatVisual() {
+function ChatVisual({ styles }) {
   return (
     <View style={styles.visualCanvas}>
       <Text style={styles.visCaption}>SHOP ASSISTANT · LIVE INFO</Text>
@@ -215,6 +216,8 @@ function ChatVisual() {
 }
 
 export default function WelcomeScreen({ onContinue }) {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [index, setIndex] = useState(0);
   const [tickSecs, setTickSecs] = useState(292);
   const scrollRef = useRef(null);
@@ -277,11 +280,11 @@ export default function WelcomeScreen({ onContinue }) {
         {SLIDES.map((slide) => (
           <View key={slide.key} style={[styles.slidePage, { width: pageWidth }]}>
             {slide.key === 'queue' ? (
-              <QueueVisual />
+              <QueueVisual styles={styles} />
             ) : slide.key === 'timer' ? (
-              <TimerVisual tickSecs={tickSecs} />
+              <TimerVisual tickSecs={tickSecs} styles={styles} />
             ) : (
-              <ChatVisual />
+              <ChatVisual styles={styles} />
             )}
 
             <View style={styles.copyBlock}>
@@ -327,7 +330,7 @@ export default function WelcomeScreen({ onContinue }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.bg,

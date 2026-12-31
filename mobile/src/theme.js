@@ -79,10 +79,10 @@ export function applyThemePalette(mode) {
   Object.assign(colors, src);
 }
 
-export function getWaitTone(mins) {
-  if (mins <= 10) return { fg: colors.emerald, bg: colors.emeraldSoft, label: 'Fast' };
-  if (mins <= 20) return { fg: colors.amber, bg: colors.amberSoft, label: 'Moderate' };
-  return { fg: colors.vermilion, bg: colors.vermilionSoft, label: 'Busy' };
+export function getWaitTone(mins, p = colors) {
+  if (mins <= 10) return { fg: p.emerald, bg: p.emeraldSoft, label: 'Fast' };
+  if (mins <= 20) return { fg: p.amber, bg: p.amberSoft, label: 'Moderate' };
+  return { fg: p.vermilion, bg: p.vermilionSoft, label: 'Busy' };
 }
 
 export function getCategoryTag(category = '') {

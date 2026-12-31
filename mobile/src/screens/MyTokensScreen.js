@@ -12,13 +12,6 @@ import { api } from '../api';
 import { useAppTheme } from '../context/ThemeContext';
 import { SAFE_TOP } from '../theme';
 
-const STATUS_META = {
-  CALLED: { fg: colors.vermilion, bg: colors.vermilionSoft, border: colors.vermilionBorder, label: 'CALLED NOW' },
-  WAITING: { fg: colors.amber, bg: colors.amberSoft, border: colors.amberBorder, label: 'WAITING' },
-  COMPLETED: { fg: colors.emerald, bg: colors.emeraldSoft, border: colors.emeraldBorder, label: 'REFUNDED' },
-  SKIPPED: { fg: colors.danger, bg: colors.dangerSoft, border: colors.dangerBorder, label: 'AUTO-SKIPPED' },
-};
-
 export default function MyTokensScreen({ onOpenShop }) {
   const { palette } = useAppTheme();
   const styles = useMemo(() => createStyles(palette), [palette]);

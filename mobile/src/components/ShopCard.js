@@ -10,7 +10,7 @@ import { getWaitTone } from '../theme';
  */
 function ShopCard({ shop, distanceKm, walkMins, isFavorite = false, onToggleFavorite, onPress }) {
   const { palette } = useAppTheme();
-  const tone = getWaitTone(shop.estimatedWaitMins);
+  const tone = getWaitTone(shop.estimatedWaitMins, palette);
   const imgSource = getShopImage(shop.category);
 
   return (

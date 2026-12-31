@@ -10,7 +10,6 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from './src/api';
 import { ThemeProvider, useAppTheme } from './src/context/ThemeContext';
-import { colors } from './src/theme';
 import BottomTabBar from './src/components/BottomTabBar';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -34,8 +33,6 @@ function AppContent() {
 
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      document.documentElement.style.backgroundColor = colors.backdrop;
-      document.body.style.backgroundColor = colors.backdrop;
       document.body.style.margin = '0';
     }
     AsyncStorage.getItem('basfive_user')
@@ -92,8 +89,8 @@ function AppContent() {
   let body;
   if (booting) {
     body = (
-      <View style={styles.loader}>
-        <ActivityIndicator color={colors.vermilion} size="large" />
+      <View style={[styles.loader, { backgroundColor: palette.bg }]}>
+        <ActivityIndicator color={palette.vermilion} size="large" />
       </View>
     );
   } else if (!user) {
@@ -123,7 +120,7 @@ function AppContent() {
     );
   } else {
     body = (
-      <View style={styles.tabbedRoot}>
+      <View style={[styles.tabbedRoot, { backgroundColor: palette.bg }]}>
         <View style={{ flex: 1 }}>
           {activeTab === 'discover' ? (
             <ShopListScreen
@@ -158,7 +155,6 @@ function AppContent() {
       <View style={[styles.webBackdrop, { backgroundColor: palette.backdrop }]}>
         <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
         <View
-          key={mode}
           style={[
             styles.webPhoneFrame,
             {
@@ -174,7 +170,7 @@ function AppContent() {
   }
 
   return (
-    <View key={mode} style={[styles.nativeRoot, { backgroundColor: palette.bg }]}>
+    <View style={[styles.nativeRoot, { backgroundColor: palette.bg }]}>
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
       {body}
     </View>
@@ -193,11 +189,9 @@ const styles = StyleSheet.create({
   nativeRoot: {
     flex: 1,
     minHeight: Platform.OS === 'web' ? '100vh' : undefined,
-    backgroundColor: colors.bg,
   },
   tabbedRoot: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
   loader: {
     flex: 1,
