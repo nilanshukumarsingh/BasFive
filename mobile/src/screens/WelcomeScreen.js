@@ -32,229 +32,115 @@ const SLIDES = [
   },
 ];
 
+const QUEUE_TOKENS = Array.from({ length: 10 }, (_, idx) => ({
+  num: `#${idx + 1}`,
+  name: [
+    'Aarav S.',
+    'Priya V.',
+    'Rohan M.',
+    'Kabir N.',
+    'Ananya I.',
+    'Vikram R.',
+    'Sneha P.',
+    'Dev M.',
+    'Neha J.',
+    'Arjun G.',
+  ][idx],
+  note: idx % 3 === 0 ? 'Haircut' : idx % 3 === 1 ? 'Beard Trim' : 'Combo',
+}));
+
+const ROW_HEIGHT = 56;
+const LOOP_ITEMS = [...QUEUE_TOKENS, ...QUEUE_TOKENS.slice(0, 4)];
+
 function QueueVisual() {
-  const [step, setStep] = useState(0); // 0: #13 active, 1: #14 You next (Leave now), 2: #14 Called!
-  const beaconScale = useRef(new Animated.Value(1)).current;
-  const beaconOpacity = useRef(new Animated.Value(0.8)).current;
-  const rowPulse = useRef(new Animated.Value(1)).current;
-  const progress = useRef(new Animated.Value(0)).current;
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
-    // Pulsing expanding beacon ring on the active queue dot
-    const beaconLoop = Animated.loop(
-      Animated.parallel([
-        Animated.timing(beaconScale, {
-          toValue: 2.3,
-          duration: 1400,
+    const id = setInterval(() => {
+      setActiveIdx((prev) => {
+        const next = prev + 1;
+        if (next >= QUEUE_TOKENS.length) {
+          // Animate smoothly to the duplicated #1 row, then snap back invisibly to 0
+          Animated.timing(scrollY, {
+            toValue: -(QUEUE_TOKENS.length * ROW_HEIGHT),
+            duration: 550,
+            useNativeDriver: true,
+          }).start(() => {
+            scrollY.setValue(0);
+          });
+          return 0;
+        }
+        Animated.timing(scrollY, {
+          toValue: -(next * ROW_HEIGHT),
+          duration: 550,
           useNativeDriver: true,
-        }),
-        Animated.timing(beaconOpacity, {
-          toValue: 0,
-          duration: 1400,
-          useNativeDriver: true,
-        }),
-      ])
-    );
+        }).start();
+        return next;
+      });
+    }, 1100);
 
-    // Subtle breathing scale on the highlighted row
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(rowPulse, {
-          toValue: 1.022,
-          duration: 950,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rowPulse, {
-          toValue: 1,
-          duration: 950,
-          useNativeDriver: true,
-        }),
-      ])
-    );
-
-    // Smooth advancing progress bar across the active row
-    const barLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: 2400,
-          useNativeDriver: false,
-        }),
-        Animated.timing(progress, {
-          toValue: 0,
-          duration: 250,
-          useNativeDriver: false,
-        }),
-      ])
-    );
-
-    const cycle = setInterval(() => {
-      setStep((s) => (s + 1) % 3);
-    }, 2400);
-
-    beaconLoop.start();
-    pulseLoop.start();
-    barLoop.start();
-
-    return () => {
-      beaconLoop.stop();
-      pulseLoop.stop();
-      barLoop.stop();
-      clearInterval(cycle);
-    };
-  }, [beaconScale, beaconOpacity, rowPulse, progress]);
-
-  const rows = [
-    {
-      num: '#12',
-      state: 'done',
-      label: 'Checked in',
-      meta: '✓',
-    },
-    {
-      num: '#13',
-      state: step === 0 ? 'serving' : 'done',
-      label: step === 0 ? 'In chair now' : 'Checked in',
-      meta: step === 0 ? '1m left' : '✓',
-    },
-    {
-      num: '#14',
-      state: step === 2 ? 'called' : 'you',
-      label: step === 2 ? 'You · Called now!' : step === 1 ? 'You · Leave now' : 'You · Next up',
-      meta: step === 2 ? '5:00' : step === 1 ? '2m walk' : '~4m',
-    },
-    {
-      num: '#15',
-      state: 'wait',
-      label: 'Waiting',
-      meta: step === 2 ? '~10m' : '~14m',
-    },
-  ];
-
-  const barWidth = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['18%', '100%'],
-  });
+    return () => clearInterval(id);
+  }, [scrollY]);
 
   return (
     <View style={styles.visualCanvas}>
       <View style={styles.visHeaderRow}>
-        <Text style={styles.visCaption}>LIVE LINE · FADE &amp; BLADE</Text>
+        <Text style={styles.visCaption}>LIVE LINE · #1 TO #10</Text>
         <View style={styles.visLiveBadge}>
           <View style={styles.dotYou} />
-          <Text style={styles.visLiveText}>MOVING</Text>
+          <Text style={styles.visLiveText}>NOW #{activeIdx + 1}</Text>
         </View>
       </View>
 
-      <View style={styles.lane}>
-        {rows.map((row) => {
-          const isYou = row.state === 'you' || row.state === 'called';
-          const isServing = row.state === 'serving';
-          const isDone = row.state === 'done';
+      <View style={styles.conveyorWindow}>
+        <Animated.View style={{ transform: [{ translateY: scrollY }] }}>
+          {LOOP_ITEMS.map((item, i) => {
+            const logicalIdx = i % QUEUE_TOKENS.length;
+            const isNow = logicalIdx === activeIdx;
+            const isNext = logicalIdx === (activeIdx + 1) % QUEUE_TOKENS.length;
 
-          const content = (
-            <>
-              <View style={styles.beaconWrap}>
-                {(isYou || isServing) && (
-                  <Animated.View
-                    style={[
-                      styles.beaconRing,
-                      isServing && { borderColor: colors.emerald },
-                      {
-                        opacity: beaconOpacity,
-                        transform: [{ scale: beaconScale }],
-                      },
-                    ]}
-                  />
-                )}
-                <View
-                  style={
-                    isDone
-                      ? styles.dotDone
-                      : isYou
-                      ? styles.dotYou
-                      : isServing
-                      ? styles.dotDone
-                      : styles.dotWait
-                  }
-                />
-              </View>
-
-              <Text
-                style={
-                  isDone
-                    ? styles.laneNumDone
-                    : isYou
-                    ? styles.laneNumYou
-                    : styles.laneNum
-                }
-              >
-                {row.num}
-              </Text>
-              <Text
-                style={
-                  isDone
-                    ? styles.laneLabelDone
-                    : isYou
-                    ? styles.laneLabelYou
-                    : styles.laneLabel
-                }
-              >
-                {row.label}
-              </Text>
-              <Text
-                style={
-                  isDone
-                    ? styles.laneMetaDone
-                    : isYou
-                    ? styles.laneMetaYou
-                    : styles.laneMeta
-                }
-              >
-                {row.meta}
-              </Text>
-
-              {(isYou && step >= 1) || isServing ? (
-                <Animated.View
-                  style={[
-                    styles.rowProgress,
-                    isServing && { backgroundColor: colors.emerald },
-                    { width: barWidth },
-                  ]}
-                />
-              ) : null}
-            </>
-          );
-
-          if (isYou) {
             return (
-              <Animated.View
-                key={row.num}
-                style={[
-                  styles.laneRow,
-                  styles.laneYou,
-                  row.state === 'called' && styles.laneCalled,
-                  { transform: [{ scale: rowPulse }] },
-                ]}
-              >
-                {content}
-              </Animated.View>
+              <View key={`${item.num}-${i}`} style={styles.conveyorRowWrap}>
+                <View
+                  style={[
+                    styles.conveyorRow,
+                    isNow && styles.conveyorRowNow,
+                    !isNow && !isNext && styles.conveyorRowDim,
+                  ]}
+                >
+                  <View
+                    style={
+                      isNow
+                        ? styles.dotYou
+                        : isNext
+                        ? styles.dotDone
+                        : styles.dotWait
+                    }
+                  />
+                  <Text style={[styles.conveyorNum, isNow && styles.laneNumYou]}>
+                    {item.num}
+                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.conveyorName, isNow && { color: colors.text, fontWeight: '800' }]}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.conveyorSub}>{item.note}</Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.conveyorStatus,
+                      isNow && { color: colors.vermilion, fontWeight: '800' },
+                      isNext && { color: colors.emerald, fontWeight: '700' },
+                    ]}
+                  >
+                    {isNow ? 'CALLING' : isNext ? 'NEXT UP' : 'WAITING'}
+                  </Text>
+                </View>
+              </View>
             );
-          }
-
-          return (
-            <View
-              key={row.num}
-              style={[
-                styles.laneRow,
-                isDone && styles.laneDone,
-                row.state === 'wait' && styles.laneFade,
-              ]}
-            >
-              {content}
-            </View>
-          );
-        })}
+          })}
+        </Animated.View>
       </View>
     </View>
   );
@@ -519,6 +405,52 @@ const styles = StyleSheet.create({
   laneCalled: {
     borderColor: '#ff7d47',
     backgroundColor: 'rgba(242,101,43,0.2)',
+  },
+  conveyorWindow: {
+    height: ROW_HEIGHT * 4,
+    overflow: 'hidden',
+  },
+  conveyorRowWrap: {
+    height: ROW_HEIGHT,
+    justifyContent: 'center',
+  },
+  conveyorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+  },
+  conveyorRowNow: {
+    backgroundColor: colors.vermilionSoft,
+    borderWidth: 1,
+    borderColor: colors.vermilion,
+  },
+  conveyorRowDim: {
+    opacity: 0.48,
+  },
+  conveyorNum: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    fontWeight: '800',
+    width: 34,
+  },
+  conveyorName: {
+    color: colors.textSecondary,
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  conveyorSub: {
+    color: colors.muted,
+    fontSize: 11,
+  },
+  conveyorStatus: {
+    color: colors.muted,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   /* Slide 1: Live Queue Lane */
   lane: { gap: 10 },
