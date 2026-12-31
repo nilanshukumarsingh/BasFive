@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { api, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
-import { colors, getCategoryTag, SAFE_BOTTOM, SAFE_TOP } from '../theme';
+import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
   'Services & prices?',
@@ -55,19 +55,20 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const [selectedServices, setSelectedServices] = useState([]);
   const [booking, setBooking] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [showPolicy, setShowPolicy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [countdownSecs, setCountdownSecs] = useState(0);
-  const [showPolicy, setShowPolicy] = useState(false);
 
-  // Interactive RAG chat thread
+  // Shop AI sheet state
   const [question, setQuestion] = useState('');
   const [asking, setAsking] = useState(false);
   const [chat, setChat] = useState([
     {
       role: 'ai',
-      text: `Hi! Ask me anything about ${shop.name} — services, pricing, timings, or late rules.`,
-      source: 'Shop context ready',
+      text: `Ask anything about ${shop.name} — pricing, timings, or late rules.`,
+      source: 'Live shop context',
     },
   ]);
 
@@ -217,227 +218,195 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   const mins = String(Math.floor(countdownSecs / 60)).padStart(2, '0');
   const secs = String(countdownSecs % 60).padStart(2, '0');
   const projectedBalance = (Number(user.walletBalance) - Number(shop.depositAmount)).toFixed(2);
-  const tag = getCategoryTag(shop.category);
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
+    <View style={styles.root}>
+      {/* Open Flat Header (No Box) */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          onPress={onBack}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={styles.backBtn}
+        >
+          <Text style={styles.backGlyph}>←</Text>
+          <Text style={styles.backLabel}>Shops</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.aiTrigger}
+          activeOpacity={0.8}
+          onPress={() => setAiOpen(true)}
+        >
+          <Text style={styles.aiTriggerDot}>✦</Text>
+          <Text style={styles.aiTriggerText}>Ask AI</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
-        style={styles.container}
-        contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 78 }}
-        keyboardShouldPersistTaps="handled"
+        style={styles.scroll}
+        contentContainerStyle={{ paddingBottom: SAFE_BOTTOM + 104 }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top Navigation Row */}
-        <View style={styles.topRow}>
-          <TouchableOpacity onPress={onBack} style={styles.backPill} activeOpacity={0.8}>
-            <Text style={styles.backText}>← Back</Text>
-          </TouchableOpacity>
-          <View style={styles.walletChip}>
-            <Text style={styles.walletChipText}>
-              ₹{Number(user.walletBalance).toFixed(0)} wallet
-            </Text>
-          </View>
-        </View>
-
-        {/* Shop Hero Card */}
-        <View style={styles.card}>
-          <View style={styles.heroRow}>
-            <View style={styles.catBadge}>
-              <Text style={styles.catBadgeText}>{tag}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.shopName}>{shop.name}</Text>
-              <Text style={styles.shopCat}>{shop.category}</Text>
-            </View>
-            <View style={styles.openPill}>
-              <Text style={styles.openText}>{shop.isOpen ? 'OPEN' : 'CLOSED'}</Text>
-            </View>
-          </View>
-
-          {/* 3-Column Quick Glance Stats */}
-          <View style={styles.glanceRow}>
-            <View style={styles.glanceBox}>
-              <Text style={styles.glanceVal}>{shop.waitingCount ?? 0}</Text>
-              <Text style={styles.glanceLbl}>In Queue</Text>
-            </View>
-            <View style={styles.glanceDivider} />
-            <View style={styles.glanceBox}>
-              <Text style={styles.glanceVal}>{shop.avgServiceMins}m</Text>
-              <Text style={styles.glanceLbl}>Avg Slot</Text>
-            </View>
-            <View style={styles.glanceDivider} />
-            <View style={styles.glanceBox}>
-              <Text style={[styles.glanceVal, { color: colors.emerald }]}>
-                ₹{shop.depositAmount}
-              </Text>
-              <Text style={styles.glanceLbl}>Refundable</Text>
-            </View>
-          </View>
-
-          {message ? <Text style={styles.success}>{message}</Text> : null}
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          {activeToken ? (
+        {/* Editorial Shop Title */}
+        <View style={styles.heroSection}>
+          <View style={styles.statusLine}>
             <View
               style={[
-                styles.ticketBox,
-                activeToken.status === 'CALLED' && styles.ticketCalled,
+                styles.statusDot,
+                { backgroundColor: shop.isOpen ? colors.emerald : colors.danger },
               ]}
-            >
-              <View style={styles.ticketTop}>
-                <Text style={styles.ticketLabel}>YOUR LIVE TOKEN</Text>
-                <View style={styles.statusTag}>
-                  <Text style={styles.statusTagText}>{activeToken.status}</Text>
-                </View>
-              </View>
+            />
+            <Text style={styles.statusLineText}>
+              {shop.isOpen ? 'OPEN NOW' : 'CLOSED'} · {shop.category.toUpperCase()}
+            </Text>
+          </View>
 
-              <View style={styles.ticketCenter}>
-                <Text style={styles.ticketNumber}>#{activeToken.tokenNumber}</Text>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={styles.timerLabel}>
-                    {activeToken.status === 'CALLED' ? 'GRACE LEFT' : 'EST. WAIT'}
-                  </Text>
-                  <Text style={styles.timerVal}>
-                    {mins}:{secs}
-                  </Text>
-                </View>
-              </View>
+          <Text style={styles.shopTitle}>{shop.name}</Text>
 
-              <View style={styles.stepper}>
-                {STEPS.map((label, i) => {
-                  const done = i <= stepIndex;
-                  return (
-                    <View key={label} style={styles.stepCol}>
-                      <View style={[styles.stepDot, done && styles.stepDotDone]} />
-                      <Text style={[styles.stepLbl, done && styles.stepLblDone]}>{label}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-
-              <View style={styles.perforation} />
-              <Text style={styles.ticketFooter}>
-                {activeToken.status === 'CALLED'
-                  ? 'Hurry! Check in at the counter before the timer ends.'
-                  : `Position #${activeToken.position} in line · ₹${shop.depositAmount} refunded on check-in.`}
-              </Text>
+          <View style={styles.inlineStats}>
+            <View style={styles.inlineStat}>
+              <Text style={styles.statVal}>{shop.waitingCount ?? 0}</Text>
+              <Text style={styles.statLbl}>waiting</Text>
             </View>
-          ) : (
-            <TouchableOpacity
-              style={styles.bookBtn}
-              activeOpacity={0.9}
-              disabled={booking}
-              onPress={() => setConfirmOpen(true)}
-            >
-              {booking ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.bookBtnText}>
-                  Book Token · ₹{shop.depositAmount} Refundable Hold
-                </Text>
-              )}
-            </TouchableOpacity>
-          )}
+            <View style={styles.statPipe} />
+            <View style={styles.inlineStat}>
+              <Text style={styles.statVal}>{shop.avgServiceMins}m</Text>
+              <Text style={styles.statLbl}>per slot</Text>
+            </View>
+            <View style={styles.statPipe} />
+            <View style={styles.inlineStat}>
+              <Text style={[styles.statVal, { color: colors.emerald }]}>
+                ₹{shop.depositAmount}
+              </Text>
+              <Text style={styles.statLbl}>refundable</Text>
+            </View>
+          </View>
         </View>
 
-        {/* Interactive Selectable Service Menu */}
-        {services.length > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.cardHeadRow}>
-              <Text style={styles.sectionTitle}>Services</Text>
-              <Text style={styles.cardHint}>Tap to estimate visit</Text>
+        {message ? <Text style={styles.bannerOk}>{message}</Text> : null}
+        {error ? <Text style={styles.bannerErr}>{error}</Text> : null}
+
+        {/* Active Live Token (Open Accent Band — Zero Heavy Card) */}
+        {activeToken ? (
+          <View style={styles.liveBand}>
+            <View style={styles.liveBandTop}>
+              <View>
+                <Text style={styles.microLabel}>
+                  {activeToken.status === 'CALLED' ? 'CALLED TO COUNTER' : 'YOUR LIVE TOKEN'}
+                </Text>
+                <Text style={styles.bigToken}>#{activeToken.tokenNumber}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.microLabel}>
+                  {activeToken.status === 'CALLED' ? 'GRACE LEFT' : 'EST. WAIT'}
+                </Text>
+                <Text style={styles.bigTimer}>
+                  {mins}:{secs}
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.serviceList}>
-              {services.map((svc) => {
-                const active = selectedServices.includes(svc.name);
+            <View style={styles.stepper}>
+              {STEPS.map((label, i) => {
+                const active = i <= stepIndex;
                 return (
-                  <TouchableOpacity
-                    key={svc.raw}
-                    style={[styles.serviceRow, active && styles.serviceRowActive]}
-                    activeOpacity={0.82}
-                    onPress={() => toggleService(svc.name)}
-                  >
-                    <View style={[styles.checkCircle, active && styles.checkCircleActive]}>
-                      <Text style={styles.checkGlyph}>{active ? '✓' : ''}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.serviceName, active && { color: colors.text }]}>
-                        {svc.name}
-                      </Text>
-                      {svc.mins ? (
-                        <Text style={styles.serviceMins}>{svc.mins} mins</Text>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.servicePrice, active && { color: colors.vermilion }]}>
-                      {svc.price !== null ? `₹${svc.price}` : 'Quote'}
+                  <View key={label} style={styles.stepCol}>
+                    <View style={[styles.stepBar, active && styles.stepBarOn]} />
+                    <Text style={[styles.stepText, active && styles.stepTextOn]}>
+                      {label}
                     </Text>
-                  </TouchableOpacity>
+                  </View>
                 );
               })}
             </View>
 
-            {selectedTotals.count > 0 ? (
-              <View style={styles.estimateStrip}>
-                <Text style={styles.estimateText}>
-                  {selectedTotals.count} selected
-                  {selectedTotals.mins > 0 ? ` · ~${selectedTotals.mins} mins` : ''}
-                </Text>
-                <Text style={styles.estimatePrice}>
-                  Est. ₹{selectedTotals.price}
-                </Text>
-              </View>
-            ) : null}
+            <Text style={styles.liveFoot}>
+              {activeToken.status === 'CALLED'
+                ? 'Head to the counter before the 5-min timer expires.'
+                : `Position #${activeToken.position} · ₹${shop.depositAmount} refunded on check-in.`}
+            </Text>
           </View>
         ) : null}
 
-        {/* Fixed Peak-Hour Wait Chart (Zero Overlap + Interactive Tap!) */}
-        {chartBars.length > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.cardHeadRow}>
-              <Text style={styles.sectionTitle}>Peak Hours</Text>
-              <Text style={styles.cardHint}>Tap a bar to inspect</Text>
+        {/* Services Menu (Flat Hairline Rows — Zero Nested Boxes) */}
+        {services.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Menu</Text>
+              <Text style={styles.sectionHint}>
+                {selectedTotals.count > 0
+                  ? `${selectedTotals.count} selected · Est. ₹${selectedTotals.price}`
+                  : 'Tap to estimate'}
+              </Text>
             </View>
 
-            {activeBar ? (
-              <View style={styles.barInspector}>
-                <Text style={styles.barInspectorTime}>{activeBar.label}</Text>
-                <Text style={styles.barInspectorStat}>
-                  {activeBar.avgWaitMinutes}m avg wait · {activeBar.totalServed} served
+            {services.map((svc, idx) => {
+              const checked = selectedServices.includes(svc.name);
+              const isLast = idx === services.length - 1;
+              return (
+                <TouchableOpacity
+                  key={svc.raw}
+                  style={[styles.menuRow, isLast && { borderBottomWidth: 0 }]}
+                  activeOpacity={0.7}
+                  onPress={() => toggleService(svc.name)}
+                >
+                  <View style={[styles.tick, checked && styles.tickOn]}>
+                    <Text style={styles.tickMark}>{checked ? '✓' : ''}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.menuName, checked && { color: colors.text }]}>
+                      {svc.name}
+                    </Text>
+                    {svc.mins ? <Text style={styles.menuMeta}>{svc.mins} mins</Text> : null}
+                  </View>
+                  <Text style={[styles.menuPrice, checked && { color: colors.vermilion }]}>
+                    {svc.price !== null ? `₹${svc.price}` : 'Quote'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ) : null}
+
+        {/* Peak Hours Chart (Directly on Canvas) */}
+        {chartBars.length > 0 ? (
+          <View style={styles.section}>
+            <View style={styles.sectionHead}>
+              <Text style={styles.sectionTitle}>Wait Trends</Text>
+              {activeBar ? (
+                <Text style={styles.barReadout}>
+                  {activeBar.label} · {activeBar.avgWaitMinutes}m · {activeBar.totalServed} served
                 </Text>
-              </View>
-            ) : null}
+              ) : null}
+            </View>
 
             <View style={styles.chartStage}>
               {chartBars.map((bar, idx) => {
-                const isSelected = activeBar?.hourBucket === bar.hourBucket;
+                const selected = activeBar?.hourBucket === bar.hourBucket;
                 return (
                   <TouchableOpacity
                     key={bar.hourBucket}
                     style={styles.chartCol}
-                    activeOpacity={0.8}
+                    activeOpacity={0.75}
                     onPress={() => setSelectedBarIdx(idx)}
                   >
                     <Text
                       style={[
                         styles.chartVal,
-                        isSelected && { color: colors.vermilion, fontWeight: '800' },
+                        selected && { color: colors.vermilion, fontWeight: '800' },
                       ]}
                     >
                       {bar.avgWaitMinutes}m
                     </Text>
-                    <View style={styles.chartTrack}>
+                    <View style={styles.chartWell}>
                       <View
                         style={[
                           styles.chartBar,
                           {
                             height: `${bar.pct}%`,
-                            backgroundColor: isSelected
+                            backgroundColor: selected
                               ? colors.vermilion
-                              : 'rgba(242,101,43,0.42)',
+                              : 'rgba(255,255,255,0.16)',
                           },
                         ]}
                       />
@@ -445,7 +414,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                     <Text
                       style={[
                         styles.chartLbl,
-                        isSelected && { color: colors.text, fontWeight: '700' },
+                        selected && { color: colors.text, fontWeight: '700' },
                       ]}
                     >
                       {bar.label}
@@ -454,95 +423,148 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
                 );
               })}
             </View>
-
-            {shop.servicesAndPolicy ? (
-              <View style={styles.policyWrap}>
-                <TouchableOpacity
-                  style={styles.policyToggle}
-                  onPress={() => setShowPolicy((p) => !p)}
-                >
-                  <Text style={styles.policyToggleText}>Full timings &amp; late policy</Text>
-                  <Text style={styles.policyChevron}>{showPolicy ? '▲' : '▼'}</Text>
-                </TouchableOpacity>
-                {showPolicy ? (
-                  <Text style={styles.policyBody}>{shop.servicesAndPolicy}</Text>
-                ) : null}
-              </View>
-            ) : null}
           </View>
         ) : null}
 
-        {/* Interactive Shop AI Chat Thread */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Ask Shop AI</Text>
-          <Text style={styles.sectionSub}>
-            Grounded in this shop&rsquo;s live queue &amp; rules.
-          </Text>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.promptRow}
-          >
-            {QUICK_PROMPTS.map((prompt) => (
-              <TouchableOpacity
-                key={prompt}
-                style={styles.promptChip}
-                onPress={() => askRag(prompt)}
-              >
-                <Text style={styles.promptText}>{prompt}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <View style={styles.chatList}>
-            {chat.map((msg, i) => (
-              <View
-                key={`${msg.role}-${i}`}
-                style={[
-                  styles.bubble,
-                  msg.role === 'user' ? styles.userBubble : styles.aiBubble,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.bubbleText,
-                    msg.role === 'user' && { color: '#fff', fontWeight: '600' },
-                  ]}
-                >
-                  {msg.text}
-                </Text>
-                {msg.source ? <Text style={styles.sourceTag}>{msg.source}</Text> : null}
-              </View>
-            ))}
-            {asking ? (
-              <View style={[styles.bubble, styles.aiBubble]}>
-                <ActivityIndicator size="small" color={colors.vermilion} />
-              </View>
+        {/* Rules & Timings (Minimal Disclosure Row) */}
+        {shop.servicesAndPolicy ? (
+          <View style={[styles.section, { borderBottomWidth: 0 }]}>
+            <TouchableOpacity
+              style={styles.disclosureRow}
+              activeOpacity={0.75}
+              onPress={() => setShowPolicy((p) => !p)}
+            >
+              <Text style={styles.sectionTitle}>Timings &amp; Late Policy</Text>
+              <Text style={styles.disclosureIcon}>{showPolicy ? '−' : '+'}</Text>
+            </TouchableOpacity>
+            {showPolicy ? (
+              <Text style={styles.policyText}>{shop.servicesAndPolicy}</Text>
             ) : null}
           </View>
-
-          <View style={styles.inputRow}>
-            <TextInput
-              style={styles.input}
-              value={question}
-              onChangeText={setQuestion}
-              placeholder="Ask a question..."
-              placeholderTextColor="#64748b"
-              onSubmitEditing={() => askRag()}
-            />
-            <TouchableOpacity
-              style={styles.sendBtn}
-              disabled={asking}
-              onPress={() => askRag()}
-            >
-              <Text style={styles.sendBtnText}>Send</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        ) : null}
       </ScrollView>
 
-      {/* Booking Confirmation Receipt Sheet */}
+      {/* Sticky Bottom Action Bar (Always reachable above Android Nav Bar) */}
+      {!activeToken ? (
+        <View style={styles.stickyBar}>
+          <View>
+            <Text style={styles.stickyPrice}>
+              {selectedTotals.count > 0 ? `Est. ₹${selectedTotals.price}` : `₹${shop.depositAmount} hold`}
+            </Text>
+            <Text style={styles.stickySub}>
+              {selectedTotals.mins > 0
+                ? `~${selectedTotals.mins} mins · ₹${shop.depositAmount} refundable`
+                : `Wallet: ₹${Number(user.walletBalance).toFixed(0)}`}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.stickyCta}
+            activeOpacity={0.9}
+            disabled={booking}
+            onPress={() => setConfirmOpen(true)}
+          >
+            {booking ? (
+              <ActivityIndicator color="#fff" size="small" />
+            ) : (
+              <Text style={styles.stickyCtaText}>Book Token</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Compact Ask AI Bottom Sheet Modal */}
+      <Modal
+        visible={aiOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setAiOpen(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.sheetBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <View style={styles.aiSheet}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.aiSheetHead}>
+              <View>
+                <Text style={styles.sheetTitle}>Ask {shop.name}</Text>
+                <Text style={styles.sheetSub}>Answers from live queue &amp; menu</Text>
+              </View>
+              <TouchableOpacity onPress={() => setAiOpen(false)} style={styles.closeBtn}>
+                <Text style={styles.closeText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, marginBottom: 10 }}
+              contentContainerStyle={{ gap: 8 }}
+            >
+              {QUICK_PROMPTS.map((prompt) => (
+                <TouchableOpacity
+                  key={prompt}
+                  style={styles.promptChip}
+                  onPress={() => askRag(prompt)}
+                >
+                  <Text style={styles.promptText}>{prompt}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <ScrollView
+              style={styles.aiMessages}
+              contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {chat.map((msg, i) => (
+                <View
+                  key={`${msg.role}-${i}`}
+                  style={[
+                    styles.bubble,
+                    msg.role === 'user' ? styles.userBubble : styles.aiBubble,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.bubbleText,
+                      msg.role === 'user' && { color: '#fff', fontWeight: '600' },
+                    ]}
+                  >
+                    {msg.text}
+                  </Text>
+                  {msg.source ? <Text style={styles.sourceTag}>{msg.source}</Text> : null}
+                </View>
+              ))}
+              {asking ? (
+                <View style={[styles.bubble, styles.aiBubble]}>
+                  <ActivityIndicator size="small" color={colors.vermilion} />
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.aiInputRow}>
+              <TextInput
+                style={styles.aiInput}
+                value={question}
+                onChangeText={setQuestion}
+                placeholder="Ask pricing, timings, wait..."
+                placeholderTextColor="#64748b"
+                onSubmitEditing={() => askRag()}
+              />
+              <TouchableOpacity
+                style={styles.sendBtn}
+                disabled={asking}
+                onPress={() => askRag()}
+              >
+                <Text style={styles.sendBtnText}>Send</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Confirm Token Hold Receipt Sheet */}
       <Modal
         visible={confirmOpen}
         transparent
@@ -550,324 +572,288 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
         onRequestClose={() => setConfirmOpen(false)}
       >
         <View style={styles.sheetBackdrop}>
-          <View style={styles.sheet}>
+          <View style={styles.confirmSheet}>
             <View style={styles.sheetHandle} />
-            <Text style={styles.sheetTitle}>Confirm Token Hold</Text>
+            <Text style={styles.sheetTitle}>Confirm Hold</Text>
             <Text style={styles.sheetSub}>{shop.name}</Text>
 
-            <View style={styles.receiptBox}>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptKey}>Refundable Deposit</Text>
-                <Text style={styles.receiptVal}>₹{Number(shop.depositAmount).toFixed(2)}</Text>
+            <View style={styles.confirmRows}>
+              <View style={styles.confirmRow}>
+                <Text style={styles.confirmKey}>Refundable deposit</Text>
+                <Text style={styles.confirmVal}>₹{Number(shop.depositAmount).toFixed(2)}</Text>
               </View>
               {selectedTotals.count > 0 ? (
-                <View style={styles.receiptRow}>
-                  <Text style={styles.receiptKey}>Selected Services ({selectedTotals.count})</Text>
-                  <Text style={styles.receiptVal}>Est. ₹{selectedTotals.price}</Text>
+                <View style={styles.confirmRow}>
+                  <Text style={styles.confirmKey}>Menu estimate ({selectedTotals.count})</Text>
+                  <Text style={styles.confirmVal}>₹{selectedTotals.price}</Text>
                 </View>
               ) : null}
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptKey}>Current Wallet</Text>
-                <Text style={styles.receiptVal}>₹{Number(user.walletBalance).toFixed(2)}</Text>
-              </View>
-              <View style={styles.receiptRow}>
-                <Text style={styles.receiptKey}>Balance After Hold</Text>
-                <Text style={[styles.receiptVal, { color: colors.emerald }]}>
+              <View style={styles.confirmRow}>
+                <Text style={styles.confirmKey}>Wallet after hold</Text>
+                <Text style={[styles.confirmVal, { color: colors.emerald }]}>
                   ₹{projectedBalance}
                 </Text>
               </View>
-              <View style={[styles.receiptRow, { borderBottomWidth: 0 }]}>
-                <Text style={styles.receiptKey}>Grace Timer</Text>
-                <Text style={styles.receiptVal}>5:00 on call</Text>
+              <View style={[styles.confirmRow, { borderBottomWidth: 0 }]}>
+                <Text style={styles.confirmKey}>Grace timer on call</Text>
+                <Text style={styles.confirmVal}>5 minutes</Text>
               </View>
             </View>
 
-            <View style={styles.idempBadge}>
-              <Text style={styles.idempText}>
-                Idempotency Key: {idempotencyKeyRef.current.slice(0, 22)}...
-              </Text>
-            </View>
+            <Text style={styles.idempLine}>
+              Idempotency: {idempotencyKeyRef.current.slice(0, 26)}…
+            </Text>
 
-            <TouchableOpacity style={styles.bookBtn} onPress={handleConfirmBook}>
-              <Text style={styles.bookBtnText}>
-                Confirm &amp; Hold ₹{shop.depositAmount}
+            <TouchableOpacity style={styles.confirmCta} onPress={handleConfirmBook}>
+              <Text style={styles.stickyCtaText}>
+                Hold ₹{shop.depositAmount} &amp; Book Token
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={() => setConfirmOpen(false)}
-            >
+            <TouchableOpacity style={styles.cancelLink} onPress={() => setConfirmOpen(false)}>
               <Text style={styles.cancelText}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: SAFE_TOP },
-  topRow: {
+  root: { flex: 1, backgroundColor: colors.bg },
+
+  /* Flat Header */
+  topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    paddingHorizontal: 20,
+    paddingTop: SAFE_TOP,
+    paddingBottom: 12,
   },
-  backPill: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  backText: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
-  walletChip: {
-    backgroundColor: colors.emeraldSoft,
-    borderWidth: 1,
-    borderColor: colors.emeraldBorder,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  walletChipText: { color: colors.emerald, fontSize: 12.5, fontWeight: '800' },
-
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 14,
-  },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
-  catBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
-    backgroundColor: colors.vermilionSoft,
-    borderWidth: 1,
-    borderColor: colors.vermilionBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  catBadgeText: { color: colors.vermilion, fontSize: 14, fontWeight: '900' },
-  shopName: { color: colors.text, fontSize: 19, fontWeight: '800', letterSpacing: -0.4 },
-  shopCat: { color: colors.muted, fontSize: 12.5, marginTop: 1 },
-  openPill: {
-    backgroundColor: colors.emeraldSoft,
-    borderWidth: 1,
-    borderColor: colors.emeraldBorder,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  openText: { color: colors.emerald, fontSize: 10, fontWeight: '800' },
-
-  glanceRow: {
+  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  backGlyph: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  backLabel: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  aiTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 13,
-    paddingVertical: 11,
-    marginBottom: 14,
-  },
-  glanceBox: { flex: 1, alignItems: 'center' },
-  glanceDivider: { width: 1, height: 26, backgroundColor: colors.border },
-  glanceVal: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  glanceLbl: { color: colors.muted, fontSize: 11, marginTop: 1 },
-
-  ticketBox: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.vermilionBorder,
-    borderRadius: 16,
-    padding: 16,
-  },
-  ticketCalled: { backgroundColor: '#191412', borderColor: colors.vermilion },
-  ticketTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  ticketLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.9 },
-  statusTag: { backgroundColor: colors.vermilionSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  statusTagText: { color: colors.vermilion, fontSize: 10, fontWeight: '800' },
-  ticketCenter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginVertical: 10 },
-  ticketNumber: { color: colors.vermilion, fontSize: 48, fontWeight: '800', letterSpacing: -2 },
-  timerLabel: { color: colors.muted, fontSize: 9.5, fontWeight: '700', letterSpacing: 0.8 },
-  timerVal: { color: colors.text, fontSize: 22, fontWeight: '800', marginTop: 2 },
-  stepper: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
-  stepCol: { alignItems: 'center', flex: 1, gap: 5 },
-  stepDot: { width: 10, height: 10, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' },
-  stepDotDone: { backgroundColor: colors.vermilion },
-  stepLbl: { color: colors.muted, fontSize: 10, fontWeight: '600' },
-  stepLblDone: { color: colors.text, fontWeight: '700' },
-  perforation: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.12)', marginVertical: 12 },
-  ticketFooter: { color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
-  bookBtn: { backgroundColor: colors.vermilion, borderRadius: 13, paddingVertical: 14, alignItems: 'center' },
-  bookBtnText: { color: '#fff', fontSize: 14.5, fontWeight: '800' },
-
-  cardHeadRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  cardHint: { color: colors.muted, fontSize: 11.5, fontWeight: '600' },
-  sectionTitle: { color: colors.text, fontSize: 16.5, fontWeight: '800' },
-  sectionSub: { color: colors.muted, fontSize: 12, marginTop: 2, marginBottom: 10 },
-
-  serviceList: { gap: 8 },
-  serviceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  serviceRowActive: {
-    backgroundColor: colors.vermilionSoft,
-    borderColor: colors.vermilionBorder,
-  },
-  checkCircle: {
-    width: 20,
-    height: 20,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircleActive: {
-    backgroundColor: colors.vermilion,
-    borderColor: colors.vermilion,
-  },
-  checkGlyph: { color: '#fff', fontSize: 11, fontWeight: '900' },
-  serviceName: { color: colors.textSecondary, fontSize: 13.5, fontWeight: '700' },
-  serviceMins: { color: colors.muted, fontSize: 11.5, marginTop: 1 },
-  servicePrice: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  estimateStrip: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  estimateText: { color: colors.muted, fontSize: 12.5, fontWeight: '600' },
-  estimatePrice: { color: colors.emerald, fontSize: 14, fontWeight: '800' },
-
-  /* Fixed Peak Hours Chart */
-  barInspector: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 14,
-  },
-  barInspectorTime: { color: colors.vermilion, fontSize: 12.5, fontWeight: '800' },
-  barInspectorStat: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-  chartStage: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 12,
-    paddingHorizontal: 6,
-    paddingTop: 4,
-  },
-  chartCol: { flex: 1, alignItems: 'center', gap: 6 },
-  chartVal: { color: colors.textSecondary, fontSize: 11, fontWeight: '700' },
-  chartTrack: {
-    width: '100%',
-    maxWidth: 38,
-    height: 86,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  chartBar: { width: '100%', borderRadius: 7, minHeight: 8 },
-  chartLbl: { color: colors.muted, fontSize: 11, fontWeight: '600' },
-
-  policyWrap: { marginTop: 14, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 },
-  policyToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  policyToggleText: { color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' },
-  policyChevron: { color: colors.muted, fontSize: 11 },
-  policyBody: { color: colors.muted, fontSize: 12.5, lineHeight: 19, marginTop: 8 },
-
-  promptRow: { gap: 8, marginBottom: 12, paddingRight: 8 },
-  promptChip: {
-    backgroundColor: colors.surface2,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 999,
-    paddingHorizontal: 12,
+    gap: 6,
+    paddingHorizontal: 13,
     paddingVertical: 7,
-  },
-  promptText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
-  chatList: { gap: 8, marginBottom: 12 },
-  bubble: { borderRadius: 14, padding: 11, maxWidth: '90%' },
-  userBubble: { backgroundColor: colors.vermilion, alignSelf: 'flex-end' },
-  aiBubble: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, alignSelf: 'flex-start' },
-  bubbleText: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19 },
-  sourceTag: { color: colors.muted, fontSize: 10, marginTop: 4 },
-  inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  input: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderColor: colors.borderStrong,
+    borderRadius: 999,
+    backgroundColor: colors.vermilionSoft,
     borderWidth: 1,
-    borderRadius: 11,
-    color: colors.text,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 13.5,
+    borderColor: colors.vermilionBorder,
   },
-  sendBtn: { backgroundColor: colors.vermilion, borderRadius: 11, paddingHorizontal: 16, paddingVertical: 12 },
-  sendBtnText: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
+  aiTriggerDot: { color: colors.vermilion, fontSize: 12, fontWeight: '800' },
+  aiTriggerText: { color: colors.text, fontSize: 12.5, fontWeight: '700' },
 
-  success: { backgroundColor: colors.emeraldSoft, color: colors.emerald, padding: 10, borderRadius: 9, marginBottom: 10, fontSize: 12.5, fontWeight: '600' },
-  error: { backgroundColor: colors.dangerSoft, color: '#fca5a5', padding: 10, borderRadius: 9, marginBottom: 10, fontSize: 12.5 },
+  scroll: { flex: 1, paddingHorizontal: 20 },
 
-  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', alignItems: 'center' },
-  sheet: {
-    width: '100%',
-    maxWidth: 420,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderColor: colors.borderStrong,
-    padding: 20,
-    paddingBottom: SAFE_BOTTOM + 12,
-  },
-  sheetHandle: { width: 42, height: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 14 },
-  sheetTitle: { color: colors.text, fontSize: 20, fontWeight: '800' },
-  sheetSub: { color: colors.muted, fontSize: 13, marginTop: 2, marginBottom: 14 },
-  receiptBox: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-  },
-  receiptRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 11,
+  /* Open Hero */
+  heroSection: {
+    paddingTop: 6,
+    paddingBottom: 22,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  receiptKey: { color: colors.muted, fontSize: 13 },
-  receiptVal: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  idempBadge: { backgroundColor: colors.surface2, borderRadius: 8, padding: 8, marginBottom: 14 },
-  idempText: { color: colors.muted, fontSize: 10.5, textAlign: 'center', fontWeight: '600' },
-  cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 6 },
+  statusLine: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 8 },
+  statusDot: { width: 7, height: 7, borderRadius: 999 },
+  statusLineText: {
+    color: colors.muted,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+  },
+  shopTitle: {
+    color: colors.text,
+    fontSize: 30,
+    fontWeight: '900',
+    lineHeight: 34,
+    letterSpacing: -0.9,
+  },
+  inlineStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 18,
+  },
+  inlineStat: { gap: 1 },
+  statVal: { color: colors.text, fontSize: 19, fontWeight: '800' },
+  statLbl: { color: colors.muted, fontSize: 11.5 },
+  statPipe: { width: 1, height: 24, backgroundColor: colors.border },
+
+  bannerOk: { color: colors.emerald, fontSize: 13, fontWeight: '600', paddingTop: 14 },
+  bannerErr: { color: colors.danger, fontSize: 13, fontWeight: '600', paddingTop: 14 },
+
+  /* Open Live Token Band */
+  liveBand: {
+    paddingVertical: 22,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  liveBandTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  microLabel: { color: colors.vermilion, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  bigToken: { color: colors.vermilion, fontSize: 54, fontWeight: '900', letterSpacing: -2, lineHeight: 58 },
+  bigTimer: { color: colors.text, fontSize: 28, fontWeight: '800', marginTop: 2 },
+  stepper: { flexDirection: 'row', gap: 6, marginTop: 14, marginBottom: 12 },
+  stepCol: { flex: 1, gap: 6 },
+  stepBar: { height: 3, backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 99 },
+  stepBarOn: { backgroundColor: colors.vermilion },
+  stepText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  stepTextOn: { color: colors.text, fontWeight: '700' },
+  liveFoot: { color: colors.textSecondary, fontSize: 13, lineHeight: 19 },
+
+  /* Flat Hairline Sections */
+  section: {
+    paddingVertical: 22,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginBottom: 14,
+  },
+  sectionTitle: { color: colors.text, fontSize: 17, fontWeight: '800', letterSpacing: -0.3 },
+  sectionHint: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+
+  /* Menu Rows (Zero Box Clutter) */
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.06)',
+  },
+  tick: {
+    width: 19,
+    height: 19,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tickOn: { backgroundColor: colors.vermilion, borderColor: colors.vermilion },
+  tickMark: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  menuName: { color: colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  menuMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  menuPrice: { color: colors.text, fontSize: 15, fontWeight: '800' },
+
+  /* Open Peak-Hour Chart */
+  barReadout: { color: colors.vermilion, fontSize: 12, fontWeight: '700' },
+  chartStage: { flexDirection: 'row', alignItems: 'flex-end', gap: 14, paddingTop: 4 },
+  chartCol: { flex: 1, alignItems: 'center', gap: 6 },
+  chartVal: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  chartWell: { width: '100%', maxWidth: 34, height: 84, justifyContent: 'flex-end' },
+  chartBar: { width: '100%', borderRadius: 4, minHeight: 8 },
+  chartLbl: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+
+  /* Disclosure */
+  disclosureRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  disclosureIcon: { color: colors.muted, fontSize: 22, fontWeight: '400' },
+  policyText: { color: colors.muted, fontSize: 13.5, lineHeight: 21, marginTop: 10 },
+
+  /* Sticky Bottom Bar */
+  stickyBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: SAFE_BOTTOM + 12,
+    backgroundColor: '#111216',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  stickyPrice: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  stickySub: { color: colors.muted, fontSize: 11.5, marginTop: 1 },
+  stickyCta: {
+    backgroundColor: colors.vermilion,
+    paddingHorizontal: 24,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+  stickyCtaText: { color: '#fff', fontSize: 14.5, fontWeight: '800' },
+
+  /* Bottom Sheets */
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end', alignItems: 'center' },
+  aiSheet: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '78%',
+    backgroundColor: '#121318',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: SAFE_BOTTOM + 14,
+  },
+  confirmSheet: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#121318',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: SAFE_BOTTOM + 14,
+  },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.2)', alignSelf: 'center', marginBottom: 14 },
+  aiSheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
+  sheetTitle: { color: colors.text, fontSize: 19, fontWeight: '800' },
+  sheetSub: { color: colors.muted, fontSize: 12.5, marginTop: 2 },
+  closeBtn: { padding: 6 },
+  closeText: { color: colors.muted, fontSize: 17, fontWeight: '700' },
+
+  promptChip: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  promptText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+  aiMessages: { maxHeight: 240, marginBottom: 12 },
+  bubble: { borderRadius: 14, padding: 11, maxWidth: '88%' },
+  userBubble: { backgroundColor: colors.vermilion, alignSelf: 'flex-end' },
+  aiBubble: { backgroundColor: colors.surface, alignSelf: 'flex-start' },
+  bubbleText: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19 },
+  sourceTag: { color: colors.muted, fontSize: 10, marginTop: 4 },
+  aiInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  aiInput: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: 10,
+    color: colors.text,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+  },
+  sendBtn: { backgroundColor: colors.vermilion, borderRadius: 10, paddingHorizontal: 15, paddingVertical: 11 },
+  sendBtnText: { color: '#fff', fontSize: 13.5, fontWeight: '800' },
+
+  confirmRows: { marginTop: 14, borderTopWidth: 1, borderTopColor: colors.border },
+  confirmRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  confirmKey: { color: colors.muted, fontSize: 13.5 },
+  confirmVal: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
+  idempLine: { color: colors.muted, fontSize: 10.5, textAlign: 'center', marginVertical: 12 },
+  confirmCta: { backgroundColor: colors.vermilion, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  cancelLink: { paddingVertical: 12, alignItems: 'center' },
   cancelText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
 });
