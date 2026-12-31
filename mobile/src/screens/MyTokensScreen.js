@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api';
-import { colors, SAFE_TOP } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { SAFE_TOP } from '../theme';
 
 const STATUS_META = {
   CALLED: { fg: colors.vermilion, bg: colors.vermilionSoft, border: colors.vermilionBorder, label: 'CALLED NOW' },
@@ -19,6 +20,8 @@ const STATUS_META = {
 };
 
 export default function MyTokensScreen({ onOpenShop }) {
+  const { palette } = useAppTheme();
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [tokens, setTokens] = useState([]);
   const [filter, setFilter] = useState('all'); // 'all' | 'active' | 'past'
   const [loading, setLoading] = useState(true);
@@ -55,6 +58,13 @@ export default function MyTokensScreen({ onOpenShop }) {
     return tokens;
   }, [tokens, filter]);
 
+  const STATUS_META = {
+    CALLED: { fg: palette.vermilion, bg: palette.vermilionSoft, border: palette.vermilionBorder, label: 'CALLED NOW' },
+    WAITING: { fg: palette.amber, bg: palette.amberSoft, border: palette.amberBorder, label: 'WAITING' },
+    COMPLETED: { fg: palette.emerald, bg: palette.emeraldSoft, border: palette.emeraldBorder, label: 'REFUNDED' },
+    SKIPPED: { fg: palette.danger, bg: palette.dangerSoft, border: palette.dangerBorder, label: 'AUTO-SKIPPED' },
+  };
+
   const renderItem = ({ item }) => {
     const meta = STATUS_META[item.status] || STATUS_META.WAITING;
     const isActive = item.status === 'WAITING' || item.status === 'CALLED';
@@ -74,7 +84,7 @@ export default function MyTokensScreen({ onOpenShop }) {
         }
       >
         <View style={styles.rowTop}>
-          <Text style={[styles.tokenNo, isActive && { color: colors.vermilion }]}>
+          <Text style={[styles.tokenNo, isActive && { color: palette.vermilion }]}>
             #{item.tokenNumber}
           </Text>
           <View
@@ -116,11 +126,11 @@ export default function MyTokensScreen({ onOpenShop }) {
           <Text style={styles.statLbl}>Active</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={[styles.statVal, { color: colors.emerald }]}>₹{stats.refunded}</Text>
+          <Text style={[styles.statVal, { color: palette.emerald }]}>₹{stats.refunded}</Text>
           <Text style={styles.statLbl}>Refunded</Text>
         </View>
         <View style={styles.statBox}>
-          <Text style={[styles.statVal, { color: colors.muted }]}>{stats.skipped}</Text>
+          <Text style={[styles.statVal, { color: palette.muted }]}>{stats.skipped}</Text>
           <Text style={styles.statLbl}>Skipped</Text>
         </View>
       </View>
@@ -145,7 +155,7 @@ export default function MyTokensScreen({ onOpenShop }) {
       </View>
 
       {loading ? (
-        <ActivityIndicator color={colors.vermilion} style={{ marginTop: 40 }} />
+        <ActivityIndicator color={palette.vermilion} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={filtered}
@@ -155,7 +165,7 @@ export default function MyTokensScreen({ onOpenShop }) {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              tintColor={colors.vermilion}
+              tintColor={palette.vermilion}
               onRefresh={() => {
                 setRefreshing(true);
                 loadTokens();
@@ -176,7 +186,7 @@ export default function MyTokensScreen({ onOpenShop }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
   header: { marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
@@ -214,7 +224,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 12,
   },
-  cardActive: { borderColor: colors.vermilionBorder, backgroundColor: '#171516' },
+  cardActive: { borderColor: colors.vermilionBorder, backgroundColor: colors.vermilionSoft },
   rowTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   tokenNo: { color: colors.text, fontSize: 26, fontWeight: '800', letterSpacing: -1 },
   badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },

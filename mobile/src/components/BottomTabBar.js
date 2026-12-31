@@ -6,11 +6,13 @@ import { SAFE_BOTTOM } from '../theme';
 const TABS = [
   { key: 'discover', label: 'Discover', glyph: '◎' },
   { key: 'tokens', label: 'My Tokens', glyph: '▤' },
+  { key: 'activity', label: 'Activity', glyph: '✦' },
   { key: 'profile', label: 'Profile', glyph: '◉' },
 ];
 
 export default function BottomTabBar({ activeTab, onChange, activeCount = 0 }) {
   const { palette } = useAppTheme();
+
   return (
     <View style={[styles.bar, { backgroundColor: palette.surface, borderTopColor: palette.border }]}>
       {TABS.map((tab) => {
@@ -32,7 +34,13 @@ export default function BottomTabBar({ activeTab, onChange, activeCount = 0 }) {
                 </View>
               ) : null}
             </View>
-            <Text style={[styles.label, { color: focused ? palette.text : palette.muted }, focused && styles.labelActive]}>
+            <Text
+              style={[
+                styles.label,
+                { color: focused ? palette.text : palette.muted },
+                focused && styles.labelActive,
+              ]}
+            >
               {tab.label}
             </Text>
             {focused ? (
@@ -53,37 +61,15 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 10,
     paddingBottom: SAFE_BOTTOM,
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  glyphWrap: {
-    position: 'relative',
-  },
-  glyph: {
-    fontSize: 18,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  labelActive: {
-    fontWeight: '800',
-  },
-  indicator: {
-    width: 18,
-    height: 2.5,
-    borderRadius: 999,
-    marginTop: 3,
-  },
-  indicatorSpacer: {
-    height: 2.5,
-    marginTop: 3,
-  },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  glyphWrap: { position: 'relative' },
+  glyph: { fontSize: 18 },
+  label: { fontSize: 11, fontWeight: '600' },
+  labelActive: { fontWeight: '800' },
+  indicator: { width: 18, height: 2.5, borderRadius: 999, marginTop: 3 },
+  indicatorSpacer: { height: 2.5, marginTop: 3 },
   countDot: {
     position: 'absolute',
     top: -4,
@@ -95,9 +81,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  countText: {
-    color: '#fff',
-    fontSize: 9.5,
-    fontWeight: '800',
-  },
+  countText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
 });

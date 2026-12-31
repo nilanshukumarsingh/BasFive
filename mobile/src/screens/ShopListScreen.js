@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -35,6 +35,21 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
   const [locating, setLocating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const featScrollRef = useRef(null);
+  const featIdxRef = useRef(0);
+
+  // Smooth auto-glide across featured shop cards
+  useEffect(() => {
+    if (shops.length < 2) return;
+    const id = setInterval(() => {
+      featIdxRef.current = (featIdxRef.current + 1) % shops.length;
+      featScrollRef.current?.scrollTo({
+        x: featIdxRef.current * 186,
+        animated: true,
+      });
+    }, 3200);
+    return () => clearInterval(id);
+  }, [shops.length]);
 
   const loadShops = useCallback(async () => {
     try {
@@ -316,11 +331,12 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
       {category === 'All' && !searchQuery.trim() && enrichedShops.length > 0 ? (
         <View style={{ marginBottom: 12 }}>
           <ScrollView
+            ref={featScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 10, paddingRight: 8 }}
           >
-            {enrichedShops.slice(0, 3).map((s) => (
+            {enrichedShops.map((s) => (
               <TouchableOpacity
                 key={`feat-${s.id}`}
                 style={[
@@ -359,7 +375,13 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         </Text>
         <View style={styles.sortBtns}>
           <TouchableOpacity onPress={() => setSortBy('wait')}>
-            <Text style={[styles.sortText, { color: sortBy === 'wait' ? palette.text : palette.muted }, sortBy === 'wait' && styles.sortTextActive]}>
+            <Text
+              style={[
+                styles.sortText,
+                { color: sortBy === 'wait' ? palette.vermilion : palette.muted },
+                sortBy === 'wait' && styles.sortTextActive,
+              ]}
+            >
               Fastest
             </Text>
           </TouchableOpacity>

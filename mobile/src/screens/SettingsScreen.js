@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -14,12 +14,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
 import { clearGeminiKey, getGeminiKey, saveGeminiKey } from '../utils/aiKeyStore';
 import { useAppTheme } from '../context/ThemeContext';
-import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
+import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const PREFS_KEY = 'basfive_notify_prefs';
 
 export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout }) {
   const { mode, palette, toggleTheme } = useAppTheme();
+  const colors = palette;
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [name, setName] = useState(user.name || '');
   const [phone, setPhone] = useState(user.phone || '');
   const [emailAlerts, setEmailAlerts] = useState(
@@ -325,7 +327,7 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onLogout })
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingTop: SAFE_TOP },
   topBar: {
     flexDirection: 'row',

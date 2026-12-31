@@ -16,6 +16,7 @@ import WelcomeScreen from './src/screens/WelcomeScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import ShopListScreen from './src/screens/ShopListScreen';
 import MyTokensScreen from './src/screens/MyTokensScreen';
+import ActivityScreen from './src/screens/ActivityScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import QueueScreen from './src/screens/QueueScreen';
@@ -132,6 +133,8 @@ function AppContent() {
             />
           ) : activeTab === 'tokens' ? (
             <MyTokensScreen onOpenShop={setSelectedShop} />
+          ) : activeTab === 'activity' ? (
+            <ActivityScreen activeTokens={activeTokens} />
           ) : (
             <ProfileScreen
               user={user}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -11,12 +11,16 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { api } from '../api';
+import { useAppTheme } from '../context/ThemeContext';
 import { getGeminiKey } from '../utils/aiKeyStore';
-import { colors, SAFE_TOP } from '../theme';
+import { SAFE_TOP } from '../theme';
 
 const QUICK_TOPUP = [50, 100, 200, 500];
 
 export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLogout }) {
+  const { palette } = useAppTheme();
+  const colors = palette;
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [syncing, setSyncing] = useState(false);
   const [ledger, setLedger] = useState([]);
   const [topupAmount, setTopupAmount] = useState('100');
@@ -285,7 +289,7 @@ export default function ProfileScreen({ user, onUserUpdate, onOpenSettings, onLo
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingTop: SAFE_TOP },
   topBar: {
     flexDirection: 'row',

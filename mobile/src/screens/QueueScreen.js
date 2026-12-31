@@ -18,7 +18,8 @@ import { api, API_BASE, generateIdempotencyKey } from '../api';
 import { getGeminiKey } from '../utils/aiKeyStore';
 import { getShopImage } from '../utils/shopImages';
 import { getLeaveCue } from '../utils/eta';
-import { colors, SAFE_BOTTOM, SAFE_TOP } from '../theme';
+import { useAppTheme } from '../context/ThemeContext';
+import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
   'Services & prices?',
@@ -53,6 +54,9 @@ function parseServices(text = '') {
 }
 
 export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged, onBack }) {
+  const { palette } = useAppTheme();
+  const colors = palette;
+  const styles = useMemo(() => createStyles(palette), [palette]);
   const [activeToken, setActiveToken] = useState(null);
   const [analytics, setAnalytics] = useState([]);
   const [selectedBarIdx, setSelectedBarIdx] = useState(null);
@@ -870,7 +874,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
 
   /* Flat Header */
@@ -1120,7 +1124,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: SAFE_BOTTOM + 12,
-    backgroundColor: '#111216',
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
@@ -1140,7 +1144,7 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     maxHeight: '78%',
-    backgroundColor: '#121318',
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 20,
@@ -1150,7 +1154,7 @@ const styles = StyleSheet.create({
   confirmSheet: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#121318',
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 20,
