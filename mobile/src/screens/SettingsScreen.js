@@ -18,7 +18,7 @@ import { SAFE_BOTTOM, SAFE_TOP } from '../theme';
 
 const PREFS_KEY = 'basfive_notify_prefs';
 
-export default function SettingsScreen({ user, onUserUpdate, onBack, onOpenSupport, onLogout }) {
+export default function SettingsScreen({ user, onUserUpdate, onBack, onOpenSupport, onOpenLegal, onLogout }) {
   const { mode, palette, toggleTheme } = useAppTheme();
   const colors = palette;
   const styles = useMemo(() => createStyles(palette), [palette]);
@@ -327,6 +327,17 @@ export default function SettingsScreen({ user, onUserUpdate, onBack, onOpenSuppo
           >
             <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '700' }}>Help &amp; Support</Text>
             <Text style={{ color: colors.vermilion, fontSize: 14, fontWeight: '800' }}>FAQs &amp; Contact →</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {onOpenLegal ? (
+          <TouchableOpacity
+            style={[styles.ruleRow, { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: 14, marginBottom: 14 }]}
+            activeOpacity={0.75}
+            onPress={onOpenLegal}
+          >
+            <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '700' }}>Terms, Privacy &amp; Refunds</Text>
+            <Text style={{ color: colors.vermilion, fontSize: 14, fontWeight: '800' }}>Read →</Text>
           </TouchableOpacity>
         ) : null}
 

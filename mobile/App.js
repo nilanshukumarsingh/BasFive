@@ -21,6 +21,7 @@ import ActivityScreen from './src/screens/ActivityScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import SupportScreen from './src/screens/SupportScreen';
+import LegalScreen from './src/screens/LegalScreen';
 import VendorMobileScreen from './src/screens/VendorMobileScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
@@ -32,6 +33,7 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState('discover'); // 'discover' | 'tokens' | 'activity' | 'profile'
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
   const [selectedShop, setSelectedShop] = useState(null);
   const [activeTokens, setActiveTokens] = useState([]);
   const { width } = useWindowDimensions();
@@ -77,6 +79,10 @@ function AppContent() {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (legalOpen) {
+        setLegalOpen(false);
+        return true;
+      }
       if (supportOpen) {
         setSupportOpen(false);
         return true;
@@ -100,7 +106,7 @@ function AppContent() {
       return false; // Already on root Discover/Welcome screen — allow OS exit
     });
     return () => sub.remove();
-  }, [supportOpen, settingsOpen, selectedShop, user, activeTab, showWelcome]);
+  }, [legalOpen, supportOpen, settingsOpen, selectedShop, user, activeTab, showWelcome]);
 
   const handleUserUpdate = useCallback(async (updated) => {
     setUser(updated);
@@ -117,6 +123,7 @@ function AppContent() {
     setSelectedShop(null);
     setSettingsOpen(false);
     setSupportOpen(false);
+    setLegalOpen(false);
     setActiveTab('discover');
     setShowWelcome(true);
   };
@@ -134,6 +141,8 @@ function AppContent() {
     ) : (
       <LoginScreen onLoggedIn={setUser} onBack={() => setShowWelcome(true)} />
     );
+  } else if (legalOpen) {
+    body = <LegalScreen onBack={() => setLegalOpen(false)} />;
   } else if (supportOpen) {
     body = (
       <SupportScreen
@@ -149,6 +158,10 @@ function AppContent() {
         onOpenSupport={() => {
           setSettingsOpen(false);
           setSupportOpen(true);
+        }}
+        onOpenLegal={() => {
+          setSettingsOpen(false);
+          setLegalOpen(true);
         }}
         onBack={() => setSettingsOpen(false)}
         onLogout={handleLogout}
