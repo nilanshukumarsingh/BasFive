@@ -1,11 +1,34 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
-// Android emulator maps localhost -> 10.0.2.2; iOS simulator & web use localhost.
-// Replace with your LAN IP (e.g. http://192.168.1.10:5000) when testing on a physical phone.
-export const API_BASE =
-  Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000';
+/**
+ * Resolves the backend API URL cleanly with zero hardcoded machine IPs:
+ * 1. Explicit env override via EXPO_PUBLIC_API_URL (put in mobile/.env — gitignored)
+ * 2. Auto-detect dev server host when running via Expo Go on a physical phone
+ * 3. Android emulator (10.0.2.2) or localhost fallback
+ */
+function resolveApiBase() {
+  if (process.env.EXPO_PUBLIC_API_URL) {
+    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  }
+
+  if (Platform.OS === 'web') {
+    return 'http://localhost:5000';
+  }
+
+  const scriptURL = NativeModules?.SourceCode?.scriptURL;
+  if (scriptURL) {
+    const match = scriptURL.match(/^https?:\/\/([^/:]+)/i);
+    if (match && match[1] && match[1] !== 'localhost' && match[1] !== '127.0.0.1') {
+      return `http://${match[1]}:5000`;
+    }
+  }
+
+  return Platform.OS === 'android' ? 'http://10.0.2.2:5000' : 'http://localhost:5000';
+}
+
+export const API_BASE = resolveApiBase();
 
 export const api = axios.create({
   baseURL: API_BASE,
