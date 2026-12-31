@@ -1,3 +1,15 @@
+import { Platform, StatusBar } from 'react-native';
+
+// Consistent safe-area spacing so content never touches the clock/notch/network bar
+export const SAFE_TOP =
+  Platform.OS === 'android'
+    ? (StatusBar.currentHeight || 36) + 12
+    : Platform.OS === 'ios'
+    ? 52
+    : 22;
+
+export const SAFE_BOTTOM = Platform.OS === 'ios' ? 28 : 20;
+
 // Single source of truth for BasFive mobile design tokens
 export const colors = {
   bg: '#0c0d10',

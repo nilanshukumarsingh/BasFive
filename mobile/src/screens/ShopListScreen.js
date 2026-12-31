@@ -13,7 +13,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
 import ShopCard from '../components/ShopCard';
-import { colors } from '../theme';
+import { colors, SAFE_TOP } from '../theme';
 
 const CATEGORIES = ['All', 'Saved', 'Salon', 'Clinic', 'Canteen', 'Repair'];
 const FAV_KEY = 'basfive_favorite_shops';
@@ -253,7 +253,7 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 28 },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',

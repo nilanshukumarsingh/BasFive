@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../api';
-import { colors } from '../theme';
+import { colors, SAFE_TOP } from '../theme';
 
 const PREFS_KEY = 'basfive_notify_prefs';
 
@@ -174,7 +174,7 @@ export default function ProfileScreen({ user, onUserUpdate, onLogout }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 28 },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
   heading: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5, marginBottom: 16 },
   profileCard: {
     flexDirection: 'row',

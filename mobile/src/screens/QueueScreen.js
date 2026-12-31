@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { api, generateIdempotencyKey } from '../api';
-import { colors } from '../theme';
+import { colors, SAFE_TOP } from '../theme';
 
 const QUICK_PROMPTS = [
   'Services & prices?',
@@ -429,7 +429,7 @@ export default function QueueScreen({ shop, user, onUserUpdate, onTokensChanged,
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 24 },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { api } from '../api';
-import { colors } from '../theme';
+import { colors, SAFE_TOP } from '../theme';
 
 const STATUS_META = {
   CALLED: { fg: colors.vermilion, bg: colors.vermilionSoft, border: colors.vermilionBorder, label: 'CALLED NOW' },
@@ -177,7 +177,7 @@ export default function MyTokensScreen({ onOpenShop }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: 28 },
+  container: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: 18, paddingTop: SAFE_TOP },
   header: { marginBottom: 14 },
   title: { color: colors.text, fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { color: colors.muted, fontSize: 13, marginTop: 2 },

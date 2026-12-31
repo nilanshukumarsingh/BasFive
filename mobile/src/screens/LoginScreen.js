@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, API_BASE } from '../api';
-import { colors } from '../theme';
+import { colors, SAFE_TOP } from '../theme';
 
 export default function LoginScreen({ onLoggedIn, onBack }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
@@ -221,7 +221,7 @@ const styles = StyleSheet.create({
     paddingTop: 54,
     paddingBottom: 28,
   },
-  backBtn: { position: 'absolute', top: 20, left: 20, paddingVertical: 6, paddingHorizontal: 4, zIndex: 5 },
+  backBtn: { position: 'absolute', top: SAFE_TOP, left: 20, paddingVertical: 6, paddingHorizontal: 4, zIndex: 5 },
   backText: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   card: {
     backgroundColor: colors.surface,
