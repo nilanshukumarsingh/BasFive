@@ -141,7 +141,6 @@ export default function LandingPage({ onLogin, onSignup }) {
             <span className="lp-chip">
               <span className="status-dot" /> LIVE VIRTUAL QUEUE · INDIA
             </span>
-            <span className="lp-meta-line">React Native · ReactJS · Node.js · PostgreSQL · BullMQ</span>
           </div>
 
           <h1 className="lp-display">

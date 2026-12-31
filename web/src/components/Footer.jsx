@@ -90,17 +90,6 @@ export default function Footer({ onLogin, onSignup }) {
             &copy; {new Date().getFullYear()} BasFive. Built by{' '}
             <strong>Nilanshu Kumar Singh</strong>.
           </div>
-          <div className="footer-bottom-meta">
-            <span>React Native</span>
-            <span>·</span>
-            <span>ReactJS</span>
-            <span>·</span>
-            <span>Node.js</span>
-            <span>·</span>
-            <span>PostgreSQL</span>
-            <span>·</span>
-            <span>BullMQ</span>
-          </div>
         </div>
       </div>
     </footer>
