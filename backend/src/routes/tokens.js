@@ -305,6 +305,57 @@ router.get('/mine', authenticate, async (req, res) => {
   }
 });
 
+// POST /api/tokens/wallet/topup (CUSTOMER) - Add custom mock wallet balance idempotently
+router.post('/wallet/topup', authenticate, requireRole('CUSTOMER'), async (req, res) => {
+  const amount = Number(req.body?.amount);
+  const idempotencyKey =
+    (req.headers['idempotency-key'] || '').toString().trim() ||
+    `topup-${req.user.userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  if (!Number.isFinite(amount) || amount < 10 || amount > 5000) {
+    return res.status(400).json({ error: 'Enter a valid amount between ₹10 and ₹5,000' });
+  }
+
+  const rounded = Math.round(amount * 100) / 100;
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const inserted = await client.query(
+      `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+       VALUES ($1, NULL, $2, 'TOP_UP', $3)
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING id`,
+      [req.user.userId, rounded, idempotencyKey]
+    );
+
+    if (inserted.rowCount > 0) {
+      await client.query(
+        `UPDATE users SET wallet_balance = wallet_balance + $1 WHERE id = $2`,
+        [rounded, req.user.userId]
+      );
+    }
+
+    const balRes = await client.query('SELECT wallet_balance FROM users WHERE id = $1', [
+      req.user.userId,
+    ]);
+    await client.query('COMMIT');
+
+    return res.json({
+      message:
+        inserted.rowCount > 0
+          ? `Added ₹${rounded.toFixed(2)} to your BasFive wallet!`
+          : 'Top-up already applied for this Idempotency-Key.',
+      walletBalance: Number(balRes.rows[0].wallet_balance),
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Tokens] topup error:', err);
+    return res.status(500).json({ error: 'Failed to top up wallet' });
+  } finally {
+    client.release();
+  }
+});
+
 // GET /api/tokens/ledger (CUSTOMER) - Double-entry wallet transaction history
 router.get('/ledger', authenticate, async (req, res) => {
   try {

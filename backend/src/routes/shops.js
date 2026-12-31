@@ -130,6 +130,83 @@ router.get('/:id/queue', async (req, res) => {
   }
 });
 
+// PATCH /api/shops/:id (VENDOR) - Edit custom deposit, avg service time, and menu/policy text
+router.patch('/:id', authenticate, requireRole('VENDOR'), async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const { name, depositAmount, avgServiceMins, servicesAndPolicy, isOpen } = req.body || {};
+    const updates = [];
+    const params = [];
+
+    if (name !== undefined && String(name).trim().length >= 2) {
+      params.push(String(name).trim().slice(0, 160));
+      updates.push(`name = $${params.length}`);
+    }
+    if (depositAmount !== undefined) {
+      const dep = Number(depositAmount);
+      if (!Number.isFinite(dep) || dep < 0 || dep > 2000) {
+        return res.status(400).json({ error: 'Deposit must be between ₹0 and ₹2,000' });
+      }
+      params.push(Math.round(dep * 100) / 100);
+      updates.push(`deposit_amount = $${params.length}`);
+    }
+    if (avgServiceMins !== undefined) {
+      const mins = Math.round(Number(avgServiceMins));
+      if (!Number.isFinite(mins) || mins < 1 || mins > 180) {
+        return res.status(400).json({ error: 'Avg service time must be between 1 and 180 mins' });
+      }
+      params.push(mins);
+      updates.push(`avg_service_mins = $${params.length}`);
+    }
+    if (servicesAndPolicy !== undefined) {
+      params.push(String(servicesAndPolicy).trim());
+      updates.push(`services_and_policy = $${params.length}`);
+    }
+    if (typeof isOpen === 'boolean') {
+      params.push(isOpen);
+      updates.push(`is_open = $${params.length}`);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'No valid shop fields provided' });
+    }
+
+    params.push(shopId);
+    const updated = await query(
+      `UPDATE shops
+       SET ${updates.join(', ')}
+       WHERE id = $${params.length}
+       RETURNING id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open`,
+      params
+    );
+
+    if (updated.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+
+    const r = updated.rows[0];
+    emitShopEvent(shopId, 'queue:updated', { type: 'SHOP_UPDATED' });
+    return res.json({
+      message: 'Shop menu & deposit updated!',
+      shop: {
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        avgServiceMins: r.avg_service_mins,
+        depositAmount: Number(r.deposit_amount),
+        servicesAndPolicy: r.services_and_policy,
+        isOpen: r.is_open,
+      },
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID format' });
+    }
+    console.error('[Shops] update error:', err);
+    return res.status(500).json({ error: 'Failed to update shop' });
+  }
+});
+
 // POST /api/shops/:id/pause (VENDOR) - Break mode (minutes: 0 resumes immediately)
 router.post('/:id/pause', authenticate, requireRole('VENDOR'), async (req, res) => {
   try {

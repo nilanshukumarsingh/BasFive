@@ -271,6 +271,32 @@ export default function ShopListScreen({ user, activeTokens = [], onSelectShop }
         </ScrollView>
       </View>
 
+      {/* Featured Quick-Pick Strip (when browsing All without search) */}
+      {category === 'All' && !searchQuery.trim() && enrichedShops.length > 0 ? (
+        <View style={{ marginBottom: 12 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 10, paddingRight: 8 }}
+          >
+            {enrichedShops.slice(0, 3).map((s) => (
+              <TouchableOpacity
+                key={`feat-${s.id}`}
+                style={styles.featCard}
+                activeOpacity={0.82}
+                onPress={() => handleSelectShop(s)}
+              >
+                <Text style={styles.featTag}>{s.category.toUpperCase()}</Text>
+                <Text style={styles.featName} numberOfLines={1}>{s.name}</Text>
+                <Text style={styles.featMeta}>
+                  ~{s.estimatedWaitMins}m wait · ₹{s.depositAmount} hold
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {/* Sort & Open Count Hairline Row */}
       <View style={styles.sortRow}>
         <Text style={styles.resultCount}>
@@ -429,4 +455,16 @@ const styles = StyleSheet.create({
   emptyBox: { paddingVertical: 40, alignItems: 'center' },
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
   emptySub: { color: colors.muted, fontSize: 12.5, marginTop: 4, textAlign: 'center' },
+  featCard: {
+    width: 178,
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    gap: 3,
+  },
+  featTag: { color: colors.vermilion, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.9 },
+  featName: { color: colors.text, fontSize: 13.5, fontWeight: '800' },
+  featMeta: { color: colors.muted, fontSize: 11.5, fontWeight: '600' },
 });

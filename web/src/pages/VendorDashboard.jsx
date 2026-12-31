@@ -35,6 +35,10 @@ export default function VendorDashboard({ user, onLogout }) {
   const [qrInput, setQrInput] = useState('');
   const [counterLabel, setCounterLabel] = useState('Counter 1');
   const [pausedUntil, setPausedUntil] = useState(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDeposit, setEditDeposit] = useState('20');
+  const [editMins, setEditMins] = useState('10');
+  const [editMenu, setEditMenu] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [lastSynced, setLastSynced] = useState('');
@@ -103,6 +107,37 @@ export default function VendorDashboard({ user, onLogout }) {
     const tick = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
+
+  const openShopEditor = () => {
+    if (!currentShop) return;
+    setEditDeposit(String(currentShop.depositAmount));
+    setEditMins(String(currentShop.avgServiceMins));
+    setEditMenu(currentShop.servicesAndPolicy || '');
+    setEditOpen(true);
+  };
+
+  const handleSaveShop = async (e) => {
+    e.preventDefault();
+    if (!currentShop) return;
+    setBusyId('save-shop');
+    try {
+      const { data } = await api.patch(`/api/shops/${currentShop.id}`, {
+        depositAmount: Number(editDeposit),
+        avgServiceMins: Number(editMins),
+        servicesAndPolicy: editMenu,
+      });
+      setShops((prev) =>
+        prev.map((s) => (s.id === currentShop.id ? { ...s, ...data.shop } : s))
+      );
+      setEditOpen(false);
+      notify('ok', data.message);
+      await fetchDashboardData();
+    } catch (err) {
+      notify('err', err.response?.data?.error || 'Could not update shop');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleTogglePause = useCallback(async () => {
     if (!selectedShopId) return;
@@ -265,6 +300,13 @@ export default function VendorDashboard({ user, onLogout }) {
             </select>
             <button
               type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={openShopEditor}
+            >
+              Edit Menu &amp; Deposit
+            </button>
+            <button
+              type="button"
               className="btn btn-amber btn-sm"
               disabled={busyId === 'pause'}
               onClick={handleTogglePause}
@@ -288,6 +330,79 @@ export default function VendorDashboard({ user, onLogout }) {
           <div className={`alert ${feedback.type === 'ok' ? 'alert-ok' : 'alert-err'}`}>
             {feedback.text}
           </div>
+        )}
+
+        {editOpen && (
+          <section className="panel" style={{ marginBottom: 20 }}>
+            <div className="panel-head">
+              <div>
+                <h2>Edit Menu &amp; Custom Deposit</h2>
+                <p>Changes sync instantly to the BasFive customer app.</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setEditOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <form onSubmit={handleSaveShop} style={{ display: 'grid', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <label className="field">
+                  <span>Custom Deposit (₹)</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    max="2000"
+                    value={editDeposit}
+                    onChange={(e) => setEditDeposit(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="field">
+                  <span>Avg Service Time (mins)</span>
+                  <input
+                    className="input"
+                    type="number"
+                    min="1"
+                    max="180"
+                    value={editMins}
+                    onChange={(e) => setEditMins(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+              <label className="field">
+                <span>Services Menu &amp; Late Policy</span>
+                <textarea
+                  className="input"
+                  rows={4}
+                  value={editMenu}
+                  onChange={(e) => setEditMenu(e.target.value)}
+                  placeholder="Services: Haircut Rs 150 (15 mins), Beard Styling Rs 100 (10 mins). Policy: ..."
+                  required
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={busyId === 'save-shop'}
+                >
+                  {busyId === 'save-shop' ? 'Saving...' : 'Save Shop Settings'}
+                </button>
+              </div>
+            </form>
+          </section>
         )}
 
         <section className="kpi-grid">

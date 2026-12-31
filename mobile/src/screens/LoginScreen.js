@@ -197,14 +197,25 @@ export default function LoginScreen({ onLoggedIn, onBack }) {
 
         {mode === 'login' ? (
           <>
-            <TouchableOpacity
-              style={[styles.btn, styles.demoBtn]}
-              disabled={loading}
-              onPress={() => signIn('customer@basfive.app', 'demo1234')}
-            >
-              <Text style={styles.demoBtnText}>Demo Customer Login</Text>
-            </TouchableOpacity>
-            <Text style={styles.hint}>Demo: customer@basfive.app / demo1234</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <TouchableOpacity
+                style={[styles.btn, styles.demoBtn, { flex: 1, marginTop: 0 }]}
+                disabled={loading}
+                onPress={() => signIn('customer@basfive.app', 'demo1234')}
+              >
+                <Text style={styles.demoBtnText}>Demo Customer</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, styles.demoBtn, { flex: 1, marginTop: 0 }]}
+                disabled={loading}
+                onPress={() => signIn('vendor@basfive.app', 'demo1234')}
+              >
+                <Text style={styles.demoBtnText}>Demo Vendor</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.hint}>
+              customer@basfive.app or vendor@basfive.app · demo1234
+            </Text>
           </>
         ) : null}
       </View>

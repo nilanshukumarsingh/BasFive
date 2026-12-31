@@ -16,6 +16,7 @@ import LoginScreen from './src/screens/LoginScreen';
 import ShopListScreen from './src/screens/ShopListScreen';
 import MyTokensScreen from './src/screens/MyTokensScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
 import QueueScreen from './src/screens/QueueScreen';
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState(true);
   const [user, setUser] = useState(null);
   const [activeTab, setActiveTab] = useState('discover'); // 'discover' | 'tokens' | 'profile'
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedShop, setSelectedShop] = useState(null);
   const [activeTokens, setActiveTokens] = useState([]);
   const { width } = useWindowDimensions();
@@ -79,6 +81,7 @@ export default function App() {
     ]);
     setUser(null);
     setSelectedShop(null);
+    setSettingsOpen(false);
     setActiveTab('discover');
     setShowWelcome(true);
   };
@@ -95,6 +98,15 @@ export default function App() {
       <WelcomeScreen onContinue={() => setShowWelcome(false)} />
     ) : (
       <LoginScreen onLoggedIn={setUser} onBack={() => setShowWelcome(true)} />
+    );
+  } else if (settingsOpen) {
+    body = (
+      <SettingsScreen
+        user={user}
+        onUserUpdate={handleUserUpdate}
+        onBack={() => setSettingsOpen(false)}
+        onLogout={handleLogout}
+      />
     );
   } else if (selectedShop) {
     body = (
@@ -122,6 +134,7 @@ export default function App() {
             <ProfileScreen
               user={user}
               onUserUpdate={handleUserUpdate}
+              onOpenSettings={() => setSettingsOpen(true)}
               onLogout={handleLogout}
             />
           )}
