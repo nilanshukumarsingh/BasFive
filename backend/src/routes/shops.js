@@ -496,6 +496,121 @@ router.post('/:id/ask', async (req, res) => {
   }
 });
 
+// POST /api/shops (VENDOR) - Create a new shop
+router.post('/', authenticate, requireRole('VENDOR'), async (req, res) => {
+  try {
+    const {
+      name,
+      category = 'Salon',
+      avgServiceMins = 10,
+      depositAmount = 20,
+      servicesAndPolicy = 'Services: General Service Rs 100 (10 mins). Policy: 5-minute grace window after token is called.',
+    } = req.body || {};
+
+    const cleanName = String(name || '').trim();
+    if (cleanName.length < 2) {
+      return res.status(400).json({ error: 'Shop name is required (at least 2 characters).' });
+    }
+
+    const ins = await query(
+      `INSERT INTO shops (owner_id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open)
+       VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+       RETURNING id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open, created_at`,
+      [
+        req.user.userId,
+        cleanName.slice(0, 160),
+        String(category || 'Salon').trim().slice(0, 80),
+        Math.max(1, Math.min(180, Math.round(Number(avgServiceMins) || 10))),
+        Math.max(0, Math.min(5000, Number(depositAmount) || 20)),
+        String(servicesAndPolicy || '').trim(),
+      ]
+    );
+    await invalidateShopsCache();
+    const row = ins.rows[0];
+    return res.status(201).json({
+      message: `${row.name} created successfully`,
+      shop: {
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        avgServiceMins: row.avg_service_mins,
+        depositAmount: Number(row.deposit_amount),
+        servicesAndPolicy: row.services_and_policy,
+        isOpen: row.is_open,
+        waitingCount: 0,
+        estimatedWaitMins: 0,
+        avgRating: null,
+        reviewCount: 0,
+      },
+    });
+  } catch (err) {
+    console.error('[Shops] create error:', err);
+    return res.status(500).json({ error: 'Failed to create shop' });
+  }
+});
+
+// GET /api/shops/:id/history (VENDOR) - Today's completed / skipped / cancelled log + revenue totals
+router.get('/:id/history', authenticate, requireRole('VENDOR'), async (req, res) => {
+  try {
+    const shopId = req.params.id;
+    const rows = await query(
+      `SELECT t.id, t.token_number, t.status, t.called_at, t.completed_at, t.created_at,
+              t.counter_label, s.deposit_amount,
+              u.name AS customer_name, u.phone AS customer_phone
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       JOIN users u ON u.id = t.user_id
+       WHERE t.shop_id = $1
+         AND t.status IN ('COMPLETED', 'SKIPPED', 'CANCELLED')
+       ORDER BY COALESCE(t.completed_at, t.called_at, t.created_at) DESC
+       LIMIT 60`,
+      [shopId]
+    );
+
+    let refunded = 0;
+    let forfeited = 0;
+    let completedCount = 0;
+    let skippedCount = 0;
+    let cancelledCount = 0;
+
+    const history = rows.rows.map((r) => {
+      const dep = Number(r.deposit_amount || 0);
+      if (r.status === 'COMPLETED') {
+        refunded += dep;
+        completedCount += 1;
+      } else if (r.status === 'SKIPPED') {
+        forfeited += dep;
+        skippedCount += 1;
+      } else if (r.status === 'CANCELLED') {
+        refunded += dep;
+        cancelledCount += 1;
+      }
+      return {
+        id: r.id,
+        tokenNumber: r.token_number,
+        status: r.status,
+        counterLabel: r.counter_label || null,
+        customerName: r.customer_name,
+        customerPhone: r.customer_phone || null,
+        depositAmount: dep,
+        createdAt: r.created_at,
+        calledAt: r.called_at,
+        completedAt: r.completed_at,
+      };
+    });
+
+    return res.json({
+      summary: { refunded, forfeited, completedCount, skippedCount, cancelledCount },
+      history,
+    });
+  } catch (err) {
+    if (err.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid shop ID' });
+    }
+    return res.status(500).json({ error: 'Failed to load shop history' });
+  }
+});
+
 // GET /api/shops/:id/reviews
 router.get('/:id/reviews', async (req, res) => {
   try {

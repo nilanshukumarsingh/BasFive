@@ -3107,3 +3107,120 @@ a.btn:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================================
+   Sleek Custom Scrollbar (Global + CustomSelect Popover)
+   ========================================================================= */
+.cselect-menu::-webkit-scrollbar,
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.cselect-menu::-webkit-scrollbar-track,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cselect-menu::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 146, 161, 0.35);
+  border-radius: 999px;
+}
+
+.cselect-menu::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(242, 101, 43, 0.65);
+}
+
+.cselect-menu {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(139, 146, 161, 0.35) transparent;
+}
+
+/* Vendor Dashboard Tabs & Structured Forms */
+.vd-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  margin-bottom: 18px;
+}
+
+.vd-tab {
+  padding: 10px 2px;
+  background: transparent;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  color: var(--ink-muted, #8b92a1);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.vd-tab:hover {
+  color: var(--ink, #f4f5f7);
+}
+
+.vd-tab.is-active {
+  color: var(--ink, #f4f5f7);
+  border-bottom-color: #f2652b;
+}
+
+.vd-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.vd-status-pill.is-live {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+}
+
+.vd-status-pill.is-closed {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+}
+
+.vd-menu-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 96px 86px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .vd-menu-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.vd-review-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+
+.vd-review-row:last-child {
+  border-bottom: none;
+}
+
+.vd-chime-btn.is-on {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #10b981;
+}
+
+.vd-phone-link {
+  color: #10b981;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.vd-phone-link:hover {
+  text-decoration: underline;
+}

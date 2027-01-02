@@ -780,4 +780,153 @@ router.post('/:id/cancel', authenticate, requireRole('CUSTOMER'), async (req, re
   }
 });
 
+// POST /api/tokens/walkin (VENDOR) - Add a walk-in customer (no phone app required)
+router.post('/walkin', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const { shopId, name = 'Walk-in Guest', note = '' } = req.body || {};
+  if (!shopId) {
+    return res.status(400).json({ error: 'shopId is required' });
+  }
+
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [shopId]);
+
+    const nextNumRes = await client.query(
+      `SELECT COALESCE(MAX(token_number), 0) + 1 AS next_token
+       FROM tokens
+       WHERE shop_id = $1 AND created_at::date = CURRENT_DATE`,
+      [shopId]
+    );
+    const tokenNumber = Number(nextNumRes.rows[0].next_token);
+
+    // Note: walk-ins use a dedicated guest row if available, or fall back to creating a token owned by vendor
+    // (temporarily relaxing duplicate check via separate walk-in guest user per timestamp isn't needed if vendor can add walk-ins)
+    const guestEmail = `walkin-${Date.now()}-${Math.floor(Math.random() * 1000)}@walkin.basfive.local`;
+    const guestUser = await client.query(
+      `INSERT INTO users (name, email, password_hash, role, wallet_balance)
+       VALUES ($1, $2, 'walkin-disabled', 'CUSTOMER', 0)
+       RETURNING id`,
+      [String(name || 'Walk-in Guest').trim().slice(0, 100), guestEmail]
+    );
+
+    const tRes = await client.query(
+      `INSERT INTO tokens (shop_id, user_id, token_number, status, scheduled_slot)
+       VALUES ($1, $2, $3, 'WAITING', $4)
+       RETURNING id, token_number, status, created_at`,
+      [shopId, guestUser.rows[0].id, tokenNumber, note ? String(note).slice(0, 40) : 'Walk-in']
+    );
+
+    await client.query('COMMIT');
+    await invalidateShopsCache();
+    emitShopEvent(shopId, 'queue:updated', {
+      shopId,
+      tokenId: tRes.rows[0].id,
+      status: 'WAITING',
+    });
+
+    return res.status(201).json({
+      message: `Walk-in token #${tokenNumber} added for ${name || 'Walk-in Guest'}.`,
+      token: tRes.rows[0],
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Tokens] walkin error:', err);
+    return res.status(500).json({ error: 'Failed to add walk-in token' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/tokens/:id/skip (VENDOR) - Manually mark a WAITING or CALLED token as SKIPPED
+router.post('/:id/skip', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const tokenId = req.params.id;
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const tRes = await client.query(
+      `SELECT t.id, t.shop_id, t.user_id, t.token_number, t.status, s.deposit_amount
+       FROM tokens t
+       JOIN shops s ON s.id = t.shop_id
+       WHERE t.id = $1 FOR UPDATE OF t`,
+      [tokenId]
+    );
+    if (tRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Token not found' });
+    }
+    const token = tRes.rows[0];
+    if (!['WAITING', 'CALLED'].includes(token.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: `Cannot skip token in status ${token.status}` });
+    }
+
+    await client.query(
+      `UPDATE tokens SET status = 'SKIPPED', completed_at = NOW() WHERE id = $1`,
+      [token.id]
+    );
+
+    if (token.status === 'CALLED') {
+      await client.query(
+        `INSERT INTO ledger_transactions (user_id, token_id, amount, type, idempotency_key)
+         VALUES ($1, $2, $3, 'NO_SHOW_PENALTY', $4)
+         ON CONFLICT (idempotency_key) DO NOTHING`,
+        [token.user_id, token.id, Number(token.deposit_amount), `noshow-${token.id}`]
+      );
+    }
+
+    await client.query('COMMIT');
+    await cancelNoShowJob(token.id).catch(() => {});
+    await invalidateShopsCache();
+    emitShopEvent(token.shop_id, 'queue:updated', {
+      shopId: token.shop_id,
+      tokenId: token.id,
+      status: 'SKIPPED',
+    });
+
+    return res.json({
+      message: `Token #${token.token_number} marked as skipped.`,
+      tokenId: token.id,
+      status: 'SKIPPED',
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[Tokens] skip error:', err);
+    return res.status(500).json({ error: 'Failed to skip token' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/tokens/:id/recall (VENDOR) - Recall a SKIPPED token back to WAITING
+router.post('/:id/recall', authenticate, requireRole('VENDOR'), async (req, res) => {
+  const tokenId = req.params.id;
+  try {
+    const tRes = await query(
+      `UPDATE tokens
+       SET status = 'WAITING', called_at = NULL, completed_at = NULL
+       WHERE id = $1 AND status = 'SKIPPED'
+       RETURNING id, shop_id, token_number, status`,
+      [tokenId]
+    );
+    if (tRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Only SKIPPED tokens can be recalled' });
+    }
+    const token = tRes.rows[0];
+    await invalidateShopsCache();
+    emitShopEvent(token.shop_id, 'queue:updated', {
+      shopId: token.shop_id,
+      tokenId: token.id,
+      status: 'WAITING',
+    });
+    return res.json({
+      message: `Token #${token.token_number} recalled back to the queue!`,
+      token,
+    });
+  } catch (err) {
+    console.error('[Tokens] recall error:', err);
+    return res.status(500).json({ error: 'Failed to recall token' });
+  }
+});
+
 module.exports = router;
