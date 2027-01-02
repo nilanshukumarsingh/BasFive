@@ -2892,3 +2892,14 @@ a.btn:hover,
 a.btn:focus {
   text-decoration: none;
 }
+
+/* Live shops open editorial directory */
+.lp-live-row:hover {
+  background: rgba(242, 101, 43, 0.06) !important;
+}
+
+@media (max-width: 720px) {
+  .lp-live-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

@@ -100,6 +100,7 @@ export default function LandingPage({ onLogin, onSignup }) {
   const [ragIndex, setRagIndex] = useState(0);
   const [apiStatus, setApiStatus] = useState('waking'); // 'online' | 'waking' | 'offline'
   const [liveShops, setLiveShops] = useState([]);
+  const [liveCategory, setLiveCategory] = useState('All');
   const [openFaq, setOpenFaq] = useState(0);
 
   // Silent Render wake-up + live shops fetch from Neon PostgreSQL
@@ -699,54 +700,120 @@ await client.query('COMMIT');`}</pre>
         </div>
       </section>
 
-      {/* 5B. LIVE SHOPS FROM NEON POSTGRES */}
+      {/* 5B. LIVE SHOPS DIRECTORY */}
       {liveShops.length > 0 ? (
         <section className="lp-section alt" id="live-shops">
           <div className="page-container">
-            <div className="lp-sec-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+            <div className="lp-sec-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 16 }}>
               <div>
-                <span className="lp-micro">LIVE FROM NEON POSTGRESQL</span>
+                <span className="lp-micro">LIVE SHOPS</span>
                 <h2>{liveShops.length} shops active right now.</h2>
               </div>
-              <button type="button" className="btn btn-secondary" onClick={onLogin}>
-                Manage queues →
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                {['All', 'Salon', 'Clinic', 'Canteen', 'Repair'].map((cat) => {
+                  const active = liveCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setLiveCategory(cat)}
+                      style={{
+                        padding: '6px 13px',
+                        borderRadius: 999,
+                        border: `1px solid ${active ? '#f2652b' : 'var(--border-strong, rgba(255,255,255,0.14))'}`,
+                        background: active ? 'rgba(242,101,43,0.14)' : 'transparent',
+                        color: active ? '#f2652b' : 'inherit',
+                        fontSize: 12.5,
+                        fontWeight: active ? 700 : 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onLogin}>
+                  Manage queues →
+                </button>
+              </div>
             </div>
+
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                gap: 14,
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                borderTop: '1px solid var(--border, rgba(255,255,255,0.1))',
               }}
+              className="lp-live-grid"
             >
-              {liveShops.map((s) => (
-                <div
-                  key={s.id}
-                  style={{
-                    padding: '16px 18px',
-                    borderRadius: 14,
-                    border: '1px solid var(--border, rgba(255,255,255,0.1))',
-                    background: 'var(--surface, rgba(255,255,255,0.03))',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', opacity: 0.68 }}>
-                    <span>{String(s.category || 'SHOP').toUpperCase()}</span>
-                    {s.avgRating ? (
-                      <span style={{ color: '#f59e0b', opacity: 1 }}>
-                        ★ {s.avgRating} ({s.reviewCount || 1})
-                      </span>
-                    ) : null}
-                  </div>
-                  <div style={{ fontSize: 15.5, fontWeight: 800 }}>{s.name}</div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, opacity: 0.78, marginTop: 4 }}>
-                    <span>{s.waitingCount || 0} in line · ~{s.estimatedWaitMins || 0}m</span>
-                    <span style={{ color: '#10b981', fontWeight: 700 }}>₹{s.depositAmount} hold</span>
-                  </div>
-                </div>
-              ))}
+              {liveShops
+                .filter((s) => liveCategory === 'All' || String(s.category || '').toLowerCase() === liveCategory.toLowerCase())
+                .map((s) => {
+                  const catColor =
+                    s.category === 'Salon'
+                      ? '#f2652b'
+                      : s.category === 'Clinic'
+                      ? '#10b981'
+                      : s.category === 'Canteen'
+                      ? '#f59e0b'
+                      : '#6366f1';
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={onLogin}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        padding: '18px 20px',
+                        background: 'transparent',
+                        border: 'none',
+                        borderBottom: '1px solid var(--border, rgba(255,255,255,0.1))',
+                        color: 'inherit',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        transition: 'background 0.15s ease',
+                      }}
+                      className="lp-live-row"
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                        <span
+                          style={{
+                            width: 10,
+                            height: 10,
+                            borderRadius: '50%',
+                            background: catColor,
+                            flexShrink: 0,
+                          }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: 15.5, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {s.name}
+                            </span>
+                            {s.avgRating ? (
+                              <span style={{ color: '#f59e0b', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+                                ★ {s.avgRating}
+                              </span>
+                            ) : null}
+                          </div>
+                          <div style={{ fontSize: 12.5, opacity: 0.65, marginTop: 2 }}>
+                            {s.category} · {s.waitingCount || 0} in line · ~{s.estimatedWaitMins || 0}m wait
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+                        <span style={{ color: '#10b981', fontSize: 13, fontWeight: 700 }}>
+                          ₹{s.depositAmount}
+                        </span>
+                        <span style={{ opacity: 0.45, fontSize: 15 }}>→</span>
+                      </div>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </section>
