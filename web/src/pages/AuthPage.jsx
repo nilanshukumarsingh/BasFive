@@ -47,9 +47,9 @@ export default function AuthPage({ initialMode = 'login', onAuthSuccess, onBackH
         email: loginEmail,
         password: loginPassword,
       });
-      if (data.user.role !== 'VENDOR') {
+      if (!['VENDOR', 'ADMIN'].includes(data.user.role)) {
         setError(
-          'This account is a CUSTOMER account. Use the BasFive mobile app to book tokens, or sign in with a VENDOR account.'
+          'This account is a CUSTOMER account. Use the BasFive mobile app to book tokens, or sign in with a VENDOR or ADMIN account.'
         );
         return;
       }
