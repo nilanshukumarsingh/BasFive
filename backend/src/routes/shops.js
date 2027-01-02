@@ -664,13 +664,6 @@ router.get('/:id/history', authenticate, requireRole('VENDOR'), async (req, res)
 router.get('/:id/reviews', async (req, res) => {
   try {
     const shopId = req.params.id;
-    const ownerCheck = await query('SELECT owner_id FROM shops WHERE id = $1', [shopId]);
-    if (ownerCheck.rows.length === 0) {
-      return res.status(404).json({ error: 'Shop not found' });
-    }
-    if (ownerCheck.rows[0].owner_id !== req.user.userId) {
-      return res.status(403).json({ error: 'Access denied: you do not own this shop' });
-    }
     const rows = await query(
       `SELECT r.id, r.rating, r.comment, r.created_at, u.name AS user_name
        FROM reviews r
