@@ -2681,3 +2681,208 @@ body,
     justify-content: space-between;
   }
 }
+
+/* =========================================================================
+   Custom Dropdown (replaces native browser <select>)
+   ========================================================================= */
+.cselect {
+  position: relative;
+  display: inline-block;
+}
+
+.cselect-trigger {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.14));
+  background: var(--surface, #14161c);
+  color: var(--ink, #f4f5f7);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.cselect-trigger.is-compact {
+  padding: 7.5px 12px;
+}
+
+.cselect-trigger:hover {
+  border-color: rgba(242, 101, 43, 0.55);
+}
+
+.cselect-trigger.is-open {
+  border-color: #f2652b;
+  box-shadow: 0 0 0 3px rgba(242, 101, 43, 0.16);
+}
+
+.cselect-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cselect-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cselect-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted, #8b92a1);
+  white-space: nowrap;
+}
+
+.cselect-placeholder {
+  color: var(--ink-muted, #8b92a1);
+}
+
+.cselect-chevron {
+  flex-shrink: 0;
+  color: var(--ink-muted, #8b92a1);
+  transition: transform 0.18s ease, color 0.16s ease;
+}
+
+.cselect-chevron.is-open {
+  transform: rotate(180deg);
+  color: #f2652b;
+}
+
+.cselect-menu {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  min-width: 100%;
+  max-height: 290px;
+  overflow-y: auto;
+  z-index: 60;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.15));
+  background: var(--surface, #161922);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+  animation: cselectPop 0.14s ease-out;
+}
+
+.cselect-menu.align-right {
+  left: auto;
+  right: 0;
+}
+
+@keyframes cselectPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cselect-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--ink, #f4f5f7);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.cselect-option:hover {
+  background: rgba(242, 101, 43, 0.11);
+}
+
+.cselect-option.is-active {
+  background: rgba(242, 101, 43, 0.16);
+  color: #f2652b;
+  font-weight: 700;
+}
+
+.cselect-opt-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cselect-opt-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cselect-opt-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted, #8b92a1);
+}
+
+.cselect-opt-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(242, 101, 43, 0.15);
+  color: #f2652b;
+}
+
+.cselect-check {
+  flex-shrink: 0;
+  color: #f2652b;
+}
+
+/* =========================================================================
+   Vendor Dashboard Open Editorial Metrics Strip
+   ========================================================================= */
+.vd-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+  margin-bottom: 24px;
+}
+
+.vd-metric {
+  padding: 20px 22px;
+  border-right: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+}
+
+.vd-metric:last-child {
+  border-right: none;
+}
+
+.vd-metric .kpi-num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 780px) {
+  .vd-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vd-metric:nth-child(2n) {
+    border-right: none;
+  }
+  .vd-metric:nth-child(-n+2) {
+    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.09));
+  }
+}

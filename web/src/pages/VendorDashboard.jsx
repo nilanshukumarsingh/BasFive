@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { io } from 'socket.io-client';
 import { api } from '../services/api';
 import ThemeToggle from '../components/ThemeToggle';
+import CustomSelect from '../components/CustomSelect';
 
 const SOCKET_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -253,18 +254,21 @@ export default function VendorDashboard({ user, onLogout }) {
               <span className="status-dot" />
               {lastSynced ? `Synced ${lastSynced}` : 'Live'}
             </span>
-            <select
-              className="select"
-              style={{ width: 'auto', minWidth: 210, padding: '8px 12px' }}
+            <CustomSelect
               value={selectedShopId}
-              onChange={(e) => setSelectedShopId(e.target.value)}
-            >
-              {shops.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.category})
-                </option>
-              ))}
-            </select>
+              onChange={setSelectedShopId}
+              minWidth={240}
+              align="right"
+              compact
+              ariaLabel="Select shop"
+              placeholder="Choose a shop"
+              options={shops.map((s) => ({
+                value: s.id,
+                label: s.name,
+                meta: s.category,
+                badge: s.waitingCount > 0 ? `${s.waitingCount}` : null,
+              }))}
+            />
             <ThemeToggle />
             <button type="button" className="btn btn-secondary btn-sm" onClick={fetchDashboardData}>
               Refresh
@@ -287,17 +291,20 @@ export default function VendorDashboard({ user, onLogout }) {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            <select
-              className="select"
-              style={{ width: 'auto', padding: '8px 10px' }}
+            <CustomSelect
               value={counterLabel}
-              onChange={(e) => setCounterLabel(e.target.value)}
-            >
-              <option value="Counter 1">Counter 1</option>
-              <option value="Counter 2">Counter 2</option>
-              <option value="Chair 1">Chair 1</option>
-              <option value="Chair 2">Chair 2</option>
-            </select>
+              onChange={setCounterLabel}
+              minWidth={142}
+              align="right"
+              compact
+              ariaLabel="Select counter or chair"
+              options={[
+                { value: 'Counter 1', label: 'Counter 1', meta: 'Desk' },
+                { value: 'Counter 2', label: 'Counter 2', meta: 'Desk' },
+                { value: 'Chair 1', label: 'Chair 1', meta: 'Station' },
+                { value: 'Chair 2', label: 'Chair 2', meta: 'Station' },
+              ]}
+            />
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -405,23 +412,23 @@ export default function VendorDashboard({ user, onLogout }) {
           </section>
         )}
 
-        <section className="kpi-grid">
-          <div className="kpi-box">
+        <section className="vd-metrics">
+          <div className="vd-metric">
             <div className="kpi-lbl">Waiting</div>
             <div className="kpi-num">{waitingTokens.length}</div>
             <div className="kpi-note">Active FIFO queue</div>
           </div>
-          <div className="kpi-box">
+          <div className="vd-metric">
             <div className="kpi-lbl">Called now</div>
             <div className="kpi-num amber">{calledTokens.length}</div>
-            <div className="kpi-note">{Math.round(gracePeriodMs / 60000)}-min BullMQ timer</div>
+            <div className="kpi-note">{Math.round(gracePeriodMs / 60000)}-min grace timer</div>
           </div>
-          <div className="kpi-box">
+          <div className="vd-metric">
             <div className="kpi-lbl">Avg wait</div>
             <div className="kpi-num">{avgWaitOverall}m</div>
-            <div className="kpi-note">From SQL view</div>
+            <div className="kpi-note">Hourly trend view</div>
           </div>
-          <div className="kpi-box">
+          <div className="vd-metric">
             <div className="kpi-lbl">Served</div>
             <div className="kpi-num emerald">{totalServed}</div>
             <div className="kpi-note">Completed &amp; refunded</div>
