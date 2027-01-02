@@ -93,6 +93,46 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/shops/mine (VENDOR) - Strict multi-tenant isolation: ONLY return shops owned by the logged-in vendor
+router.get('/mine', authenticate, requireRole('VENDOR'), async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT s.id, s.name, s.category, s.avg_service_mins, s.deposit_amount,
+              s.services_and_policy, s.is_open, s.lat, s.lng, s.created_at,
+              COUNT(DISTINCT t.id) FILTER (WHERE t.status IN ('WAITING', 'CALLED'))::int AS waiting_count,
+              ROUND(AVG(r.rating)::numeric, 1) AS avg_rating,
+              COUNT(DISTINCT r.id)::int AS review_count
+       FROM shops s
+       LEFT JOIN tokens t ON t.shop_id = s.id
+       LEFT JOIN reviews r ON r.shop_id = s.id
+       WHERE s.owner_id = $1
+       GROUP BY s.id
+       ORDER BY waiting_count DESC, s.name ASC`,
+      [req.user.userId]
+    );
+    return res.json({
+      shops: result.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        avgServiceMins: row.avg_service_mins,
+        depositAmount: Number(row.deposit_amount),
+        servicesAndPolicy: row.services_and_policy,
+        isOpen: row.is_open,
+        lat: row.lat !== null && row.lat !== undefined ? Number(row.lat) : null,
+        lng: row.lng !== null && row.lng !== undefined ? Number(row.lng) : null,
+        waitingCount: row.waiting_count,
+        estimatedWaitMins: row.waiting_count * row.avg_service_mins,
+        avgRating: row.avg_rating !== null && row.avg_rating !== undefined ? Number(row.avg_rating) : null,
+        reviewCount: row.review_count || 0,
+      })),
+    });
+  } catch (err) {
+    console.error('[Shops] mine error:', err);
+    return res.status(500).json({ error: 'Failed to load your shops' });
+  }
+});
+
 // GET /api/shops/:id/queue
 // Returns active (WAITING, CALLED) tokens for a shop ordered FIFO
 router.get('/:id/queue', async (req, res) => {
@@ -203,18 +243,20 @@ router.patch('/:id', authenticate, requireRole('VENDOR'), async (req, res) => {
       return res.status(400).json({ error: 'No valid shop fields provided' });
     }
 
-    params.push(shopId);
+    params.push(shopId, req.user.userId);
     const updated = await query(
       `UPDATE shops
        SET ${updates.join(', ')}
-       WHERE id = $${params.length}
+       WHERE id = $${params.length - 1} AND owner_id = $${params.length}
        RETURNING id, name, category, avg_service_mins, deposit_amount, services_and_policy, is_open`,
       params
     );
 
     if (updated.rows.length === 0) {
-      return res.status(404).json({ error: 'Shop not found' });
+      return res.status(403).json({ error: 'Shop not found or you do not own this shop' });
     }
+
+    await invalidateShopsCache();
 
     const r = updated.rows[0];
     emitShopEvent(shopId, 'queue:updated', { type: 'SHOP_UPDATED' });
@@ -553,6 +595,13 @@ router.post('/', authenticate, requireRole('VENDOR'), async (req, res) => {
 router.get('/:id/history', authenticate, requireRole('VENDOR'), async (req, res) => {
   try {
     const shopId = req.params.id;
+    const ownerCheck = await query('SELECT owner_id FROM shops WHERE id = $1', [shopId]);
+    if (ownerCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+    if (ownerCheck.rows[0].owner_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Access denied: you do not own this shop' });
+    }
     const rows = await query(
       `SELECT t.id, t.token_number, t.status, t.called_at, t.completed_at, t.created_at,
               t.counter_label, s.deposit_amount,
@@ -615,6 +664,13 @@ router.get('/:id/history', authenticate, requireRole('VENDOR'), async (req, res)
 router.get('/:id/reviews', async (req, res) => {
   try {
     const shopId = req.params.id;
+    const ownerCheck = await query('SELECT owner_id FROM shops WHERE id = $1', [shopId]);
+    if (ownerCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Shop not found' });
+    }
+    if (ownerCheck.rows[0].owner_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Access denied: you do not own this shop' });
+    }
     const rows = await query(
       `SELECT r.id, r.rating, r.comment, r.created_at, u.name AS user_name
        FROM reviews r

@@ -150,16 +150,19 @@ export default function VendorDashboard({ user, onLogout }) {
 
   const loadShops = useCallback(async (selectId) => {
     try {
-      const { data } = await api.get('/api/shops');
+      const { data } = await api.get('/api/shops/mine');
       const list = data.shops || [];
       setShops(list);
       if (selectId) {
         setSelectedShopId(selectId);
       } else if (list.length > 0 && !selectedShopId) {
-        setSelectedShopId(list[0].id);
+        const busiest = list.find((s) => (s.waitingCount || 0) > 0) || list[0];
+        setSelectedShopId(busiest.id);
+      } else if (list.length === 0) {
+        setPanelMode('newshop');
       }
     } catch (err) {
-      notify('err', err.response?.data?.error || 'Failed to load shops');
+      notify('err', err.response?.data?.error || 'Failed to load your shops');
     }
   }, [notify, selectedShopId]);
 

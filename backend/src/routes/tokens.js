@@ -790,6 +790,11 @@ router.post('/walkin', authenticate, requireRole('VENDOR'), async (req, res) => 
   const client = await getClient();
   try {
     await client.query('BEGIN');
+    const ownerRes = await client.query('SELECT owner_id FROM shops WHERE id = $1', [shopId]);
+    if (ownerRes.rows.length === 0 || ownerRes.rows[0].owner_id !== req.user.userId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'You can only add walk-ins to your own shop' });
+    }
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [shopId]);
 
     const nextNumRes = await client.query(
@@ -845,7 +850,7 @@ router.post('/:id/skip', authenticate, requireRole('VENDOR'), async (req, res) =
   try {
     await client.query('BEGIN');
     const tRes = await client.query(
-      `SELECT t.id, t.shop_id, t.user_id, t.token_number, t.status, s.deposit_amount
+      `SELECT t.id, t.shop_id, t.user_id, t.token_number, t.status, s.deposit_amount, s.owner_id
        FROM tokens t
        JOIN shops s ON s.id = t.shop_id
        WHERE t.id = $1 FOR UPDATE OF t`,
@@ -856,6 +861,10 @@ router.post('/:id/skip', authenticate, requireRole('VENDOR'), async (req, res) =
       return res.status(404).json({ error: 'Token not found' });
     }
     const token = tRes.rows[0];
+    if (token.owner_id !== req.user.userId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Access denied: you do not own this shop' });
+    }
     if (!['WAITING', 'CALLED'].includes(token.status)) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: `Cannot skip token in status ${token.status}` });
@@ -903,11 +912,12 @@ router.post('/:id/recall', authenticate, requireRole('VENDOR'), async (req, res)
   const tokenId = req.params.id;
   try {
     const tRes = await query(
-      `UPDATE tokens
+      `UPDATE tokens t
        SET status = 'WAITING', called_at = NULL, completed_at = NULL
-       WHERE id = $1 AND status = 'SKIPPED'
-       RETURNING id, shop_id, token_number, status`,
-      [tokenId]
+       FROM shops s
+       WHERE t.id = $1 AND t.shop_id = s.id AND s.owner_id = $2 AND t.status = 'SKIPPED'
+       RETURNING t.id, t.shop_id, t.token_number, t.status`,
+      [tokenId, req.user.userId]
     );
     if (tRes.rows.length === 0) {
       return res.status(404).json({ error: 'Only SKIPPED tokens can be recalled' });
