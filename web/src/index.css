@@ -3224,3 +3224,8 @@ a.btn:focus {
 .vd-phone-link:hover {
   text-decoration: underline;
 }
+
+.auth-main {
+  padding-top: 96px !important;
+  padding-bottom: 40px !important;
+}
