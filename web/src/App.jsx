@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { api } from './services/api';
 import LandingPage from './pages/LandingPage.jsx';
 import AuthPage from './pages/AuthPage.jsx';
 import VendorDashboard from './pages/VendorDashboard.jsx';
+import AdminDashboard from './pages/AdminDashboard.jsx';
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -18,7 +20,12 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [view, user]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } catch {
+      // Clear local session even if offline
+    }
     localStorage.removeItem('basfive_access_token');
     localStorage.removeItem('basfive_refresh_token');
     localStorage.removeItem('basfive_user');
@@ -27,6 +34,9 @@ export default function App() {
   };
 
   if (user) {
+    if (user.role === 'ADMIN') {
+      return <AdminDashboard user={user} onLogout={handleLogout} />;
+    }
     return <VendorDashboard user={user} onLogout={handleLogout} />;
   }
 

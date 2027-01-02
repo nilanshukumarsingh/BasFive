@@ -114,6 +114,11 @@ function AppContent() {
   }, []);
 
   const handleLogout = async () => {
+    try {
+      await api.post('/api/auth/logout');
+    } catch {
+      // Clear local session even if offline
+    }
     await AsyncStorage.multiRemove([
       'basfive_access_token',
       'basfive_refresh_token',

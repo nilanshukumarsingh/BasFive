@@ -1,7 +1,8 @@
 const express = require('express');
+const jwt = require('jsonwebtoken');
 const { z } = require('zod');
 const { query } = require('../config/db');
-const { authenticate, requireRole } = require('../middleware/auth');
+const { authenticate, requireRole, ACCESS_SECRET } = require('../middleware/auth');
 const { emitShopEvent } = require('../services/socket');
 const { DEFAULT_GRACE_MS } = require('../queues/noShowQueue');
 const {
@@ -43,10 +44,11 @@ router.get('/', async (req, res) => {
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
          LEFT JOIN reviews r ON r.shop_id = s.id
-         WHERE to_tsvector('english', s.name || ' ' || s.category || ' ' || s.services_and_policy)
+         WHERE s.verification_status = 'APPROVED'
+           AND (to_tsvector('english', s.name || ' ' || s.category || ' ' || s.services_and_policy)
                @@ plainto_tsquery('english', $1)
             OR s.name ILIKE $2
-            OR s.category ILIKE $2
+            OR s.category ILIKE $2)
          GROUP BY s.id
          ORDER BY waiting_count ASC, s.name ASC`,
         [q, `%${q}%`]
@@ -61,6 +63,7 @@ router.get('/', async (req, res) => {
          FROM shops s
          LEFT JOIN tokens t ON t.shop_id = s.id
          LEFT JOIN reviews r ON r.shop_id = s.id
+         WHERE s.verification_status = 'APPROVED'
          GROUP BY s.id
          ORDER BY s.name ASC`
       );
@@ -139,12 +142,29 @@ router.get('/:id/queue', async (req, res) => {
   try {
     const shopId = req.params.id;
     const shopRes = await query(
-      `SELECT id, name, category, avg_service_mins, deposit_amount, is_open, paused_until, pause_reason
+      `SELECT id, owner_id, name, category, avg_service_mins, deposit_amount, is_open, paused_until, pause_reason
        FROM shops WHERE id = $1`,
       [shopId]
     );
     if (shopRes.rows.length === 0) {
       return res.status(404).json({ error: 'Shop not found' });
+    }
+
+    // Only expose customer PII (phone, avatar, full name) to the owning VENDOR or ADMIN
+    let canViewPii = false;
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+      try {
+        const caller = jwt.verify(authHeader.slice(7).trim(), ACCESS_SECRET);
+        if (
+          caller.role === 'ADMIN' ||
+          (caller.role === 'VENDOR' && caller.userId === shopRes.rows[0].owner_id)
+        ) {
+          canViewPii = true;
+        }
+      } catch {
+        canViewPii = false;
+      }
     }
 
     const queueRes = await query(
@@ -178,20 +198,32 @@ router.get('/:id/queue', async (req, res) => {
         pauseReason: shopRes.rows[0].pause_reason,
       },
       gracePeriodMs: DEFAULT_GRACE_MS,
-      queue: queueRes.rows.map((row) => ({
-        id: row.id,
-        tokenNumber: row.token_number,
-        status: row.status,
-        counterLabel: row.counter_label || null,
-        customerName: row.customer_name,
-        customerPhone: row.customer_phone || null,
-        avatarUrl: row.avatar_url || null,
-        avatarVerified: Boolean(row.avatar_verified),
-        items: Array.isArray(row.items) ? row.items : [],
-        userId: row.user_id,
-        calledAt: row.called_at,
-        createdAt: row.created_at,
-      })),
+      queue: queueRes.rows.map((row) =>
+        canViewPii
+          ? {
+              id: row.id,
+              tokenNumber: row.token_number,
+              status: row.status,
+              counterLabel: row.counter_label || null,
+              customerName: row.customer_name,
+              customerPhone: row.customer_phone || null,
+              avatarUrl: row.avatar_url || null,
+              avatarVerified: Boolean(row.avatar_verified),
+              items: Array.isArray(row.items) ? row.items : [],
+              userId: row.user_id,
+              calledAt: row.called_at,
+              createdAt: row.created_at,
+            }
+          : {
+              id: row.id,
+              tokenNumber: row.token_number,
+              status: row.status,
+              counterLabel: row.counter_label || null,
+              customerName: `Guest #${row.token_number}`,
+              calledAt: row.called_at,
+              createdAt: row.created_at,
+            }
+      ),
     });
   } catch (err) {
     if (err.code === '22P02') {
@@ -294,20 +326,20 @@ router.post('/:id/pause', authenticate, requireRole('VENDOR'), async (req, res) 
             `UPDATE shops
              SET paused_until = NOW() + ($2::text || ' minutes')::interval,
                  pause_reason = $3
-             WHERE id = $1
+             WHERE id = $1 AND owner_id = $4
              RETURNING id, paused_until, pause_reason`,
-            [shopId, minutes, reason]
+            [shopId, minutes, reason, req.user.userId]
           )
         : await query(
             `UPDATE shops
              SET paused_until = NULL, pause_reason = NULL
-             WHERE id = $1
+             WHERE id = $1 AND owner_id = $2
              RETURNING id, paused_until, pause_reason`,
-            [shopId]
+            [shopId, req.user.userId]
           );
 
     if (updateRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Shop not found' });
+      return res.status(403).json({ error: 'Shop not found or you do not own this shop' });
     }
 
     const row = updateRes.rows[0];

@@ -406,7 +406,7 @@ router.post('/checkin-qr', authenticate, requireRole('VENDOR'), async (req, res)
     await client.query('BEGIN');
 
     const tokenRes = await client.query(
-      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount
+      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount, s.owner_id
        FROM tokens t
        JOIN shops s ON s.id = t.shop_id
        WHERE t.id = $1 AND t.shop_id = $2
@@ -418,6 +418,10 @@ router.post('/checkin-qr', authenticate, requireRole('VENDOR'), async (req, res)
       return res.status(404).json({ error: 'Token not found for this shop' });
     }
     const token = tokenRes.rows[0];
+    if (token.owner_id !== req.user.userId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Access denied: this QR pass belongs to another shop' });
+    }
     if (!['WAITING', 'CALLED'].includes(token.status)) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: `Token is already ${token.status}` });
@@ -469,19 +473,20 @@ router.post('/:id/call', authenticate, requireRole('VENDOR'), async (req, res) =
   const counterLabel = String(req.body?.counterLabel || 'Counter 1').trim().slice(0, 40);
   try {
     const updateRes = await query(
-      `UPDATE tokens
+      `UPDATE tokens t
        SET status = 'CALLED',
            called_at = NOW(),
            grace_until = NOW() + ($2::text || ' milliseconds')::interval,
            counter_label = $3
-       WHERE id = $1 AND status = 'WAITING'
-       RETURNING id, shop_id, user_id, token_number, status, called_at, grace_until, counter_label`,
-      [tokenId, DEFAULT_GRACE_MS, counterLabel]
+       FROM shops s
+       WHERE t.id = $1 AND t.shop_id = s.id AND s.owner_id = $4 AND t.status = 'WAITING'
+       RETURNING t.id, t.shop_id, t.user_id, t.token_number, t.status, t.called_at, t.grace_until, t.counter_label`,
+      [tokenId, DEFAULT_GRACE_MS, counterLabel, req.user.userId]
     );
 
     if (updateRes.rows.length === 0) {
-      return res.status(400).json({
-        error: 'Token not found or is not in WAITING status',
+      return res.status(403).json({
+        error: 'Token not found, not WAITING, or belongs to another vendor shop',
       });
     }
 
@@ -603,7 +608,7 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
     await client.query('BEGIN');
 
     const tokenRes = await client.query(
-      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount
+      `SELECT t.id, t.user_id, t.shop_id, t.token_number, t.status, s.deposit_amount, s.owner_id
        FROM tokens t
        JOIN shops s ON s.id = t.shop_id
        WHERE t.id = $1
@@ -617,6 +622,10 @@ router.post('/:id/checkin', authenticate, requireRole('VENDOR'), async (req, res
     }
 
     const token = tokenRes.rows[0];
+    if (token.owner_id !== req.user.userId) {
+      await client.query('ROLLBACK');
+      return res.status(403).json({ error: 'Access denied: you do not own this shop' });
+    }
     if (!['WAITING', 'CALLED'].includes(token.status)) {
       await client.query('ROLLBACK');
       return res.status(400).json({

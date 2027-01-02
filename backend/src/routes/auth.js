@@ -448,4 +448,26 @@ router.post('/google', async (req, res) => {
   }
 });
 
+// POST /api/auth/logout - Revokes refresh token hash so stolen refresh tokens cannot be reused
+router.post('/logout', authenticate, async (req, res) => {
+  try {
+    await query('UPDATE users SET refresh_token_hash = NULL WHERE id = $1', [req.user.userId]);
+    return res.json({ message: 'Signed out and refresh token revoked.' });
+  } catch (err) {
+    console.error('[Auth] logout error:', err);
+    return res.status(500).json({ error: 'Logout failed' });
+  }
+});
+
+// DELETE /api/auth/me - Account deletion (Play Store / App Store requirement)
+router.delete('/me', authenticate, async (req, res) => {
+  try {
+    await query('DELETE FROM users WHERE id = $1', [req.user.userId]);
+    return res.json({ message: 'Account and associated records deleted permanently.' });
+  } catch (err) {
+    console.error('[Auth] delete account error:', err);
+    return res.status(500).json({ error: 'Could not delete account' });
+  }
+});
+
 module.exports = router;

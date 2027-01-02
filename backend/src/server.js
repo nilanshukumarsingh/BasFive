@@ -14,13 +14,42 @@ const { openApiSpec } = require('./docs/openapi');
 const authRoutes = require('./routes/auth');
 const shopRoutes = require('./routes/shops');
 const tokenRoutes = require('./routes/tokens');
+const adminRoutes = require('./routes/admin');
+
+// Fail fast in production if critical secrets are missing
+if (process.env.NODE_ENV === 'production') {
+  const missing = ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'].filter((k) => !process.env[k]);
+  if (missing.length > 0) {
+    console.error(`[Security] Missing required production env vars: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+}
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
 
+// Enforce CORS_ORIGIN when set (comma-separated list of allowed origins)
+const rawCors = (process.env.CORS_ORIGIN || '').trim();
+const allowedOrigins = rawCors && rawCors !== '*'
+  ? rawCors.split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
+  : null;
+
 app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }));
-app.use(cors());
-app.use(express.json({ limit: '4mb' }));
+app.use(
+  cors({
+    origin: allowedOrigins
+      ? (origin, cb) => {
+          // Allow mobile native apps (no Origin header) and exact allow-listed origins
+          if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+          return cb(new Error('Blocked by CORS policy'));
+        }
+      : true,
+    credentials: true,
+  })
+);
+// Keep global JSON limit tight (100kb); allow 4mb specifically for avatar upload
+app.use('/api/auth/avatar', express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '100kb' }));
 
 // Rate limiters to protect auth & booking flows
 const authLimiter = rateLimit({
@@ -63,6 +92,7 @@ app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/shops', shopRoutes);
 app.use('/api/tokens/book', bookingLimiter);
 app.use('/api/tokens', tokenRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Route not found' });

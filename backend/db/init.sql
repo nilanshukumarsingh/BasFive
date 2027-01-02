@@ -9,8 +9,9 @@ CREATE TABLE IF NOT EXISTS users (
     name VARCHAR(120) NOT NULL,
     email VARCHAR(160) UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('CUSTOMER', 'VENDOR')),
+    role VARCHAR(20) NOT NULL CHECK (role IN ('CUSTOMER', 'VENDOR', 'ADMIN')),
     wallet_balance NUMERIC(10, 2) NOT NULL DEFAULT 500.00 CHECK (wallet_balance >= 0),
+    is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
     phone VARCHAR(20),
     avatar_url TEXT,
     avatar_verified BOOLEAN NOT NULL DEFAULT FALSE,
@@ -29,6 +30,11 @@ CREATE TABLE IF NOT EXISTS shops (
     deposit_amount NUMERIC(10, 2) NOT NULL DEFAULT 20.00 CHECK (deposit_amount >= 0),
     services_and_policy TEXT NOT NULL,
     is_open BOOLEAN NOT NULL DEFAULT TRUE,
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CHECK (verification_status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED')),
+    verified_at TIMESTAMPTZ,
+    verified_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    rejection_reason TEXT,
     lat DOUBLE PRECISION,
     lng DOUBLE PRECISION,
     paused_until TIMESTAMPTZ,
@@ -87,6 +93,17 @@ CREATE TABLE IF NOT EXISTS reviews (
 
 CREATE INDEX IF NOT EXISTS idx_reviews_shop_created
     ON reviews (shop_id, created_at DESC);
+
+-- 7. Admin Audit Log (immutable record of approvals, rejections & suspensions)
+CREATE TABLE IF NOT EXISTS admin_audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    action VARCHAR(60) NOT NULL,
+    target_type VARCHAR(30) NOT NULL,
+    target_id VARCHAR(120) NOT NULL,
+    reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 -- =========================================================================
 -- INDEXES (Key Interview Talking Points: Composite B-Tree, Partial Unique, GIN)
