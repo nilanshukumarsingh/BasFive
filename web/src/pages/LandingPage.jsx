@@ -159,9 +159,14 @@ export default function LandingPage({ onLogin, onSignup }) {
               <button type="button" className="btn btn-vermilion btn-lg" onClick={onSignup}>
                 Launch your shop queue
               </button>
-              <button type="button" className="btn btn-secondary btn-lg" onClick={onLogin}>
-                Open demo console →
-              </button>
+              <a
+                href="https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-secondary btn-lg"
+              >
+                Download Android App ↓
+              </a>
             </div>
           </div>
 

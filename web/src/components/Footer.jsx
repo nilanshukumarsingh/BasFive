@@ -117,7 +117,14 @@ export default function Footer({ onLogin, onSignup }) {
           </div>
 
           <div className="footer-col">
-            <h4>Account &amp; Code</h4>
+            <h4>Account &amp; App</h4>
+            <a
+              href="https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Download Android App
+            </a>
             <button type="button" className="footer-link-btn" onClick={onLogin}>
               Vendor Sign In
             </button>
