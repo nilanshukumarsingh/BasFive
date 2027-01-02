@@ -164,8 +164,12 @@ export default function LandingPage({ onLogin, onSignup }) {
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-secondary btn-lg"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}
               >
-                Download Android App ↓
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M17.523 15.341a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm-11.046 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm11.405-6.02 1.997-3.46a.416.416 0 0 0-.152-.567.416.416 0 0 0-.568.152L17.137 8.95a11.31 11.31 0 0 0-10.274 0L4.84 5.446a.416.416 0 0 0-.567-.152.416.416 0 0 0-.152.567l1.997 3.46C2.688 11.186.343 14.658 0 18.761h24c-.343-4.103-2.688-7.575-6.118-9.44Z" />
+                </svg>
+                <span>Download Android App</span>
               </a>
             </div>
           </div>
@@ -324,28 +328,76 @@ export default function LandingPage({ onLogin, onSignup }) {
                 AI assistant about pricing or late rules before you step out.
               </p>
 
-              <div className="lp-expo-steps">
-                <div className="lp-expo-step">
-                  <span className="lp-expo-num">01</span>
-                  <div>
-                    <strong>On your real phone (fastest):</strong> Install <strong>Expo Go</strong>{' '}
-                    from Play Store / App Store, run <code>cd mobile &amp;&amp; npm install &amp;&amp; npx expo start</code>,
-                    and scan the QR code.
+              <div
+                style={{
+                  marginTop: 24,
+                  padding: '20px 22px',
+                  borderRadius: 18,
+                  border: '1px solid var(--border-strong, rgba(255,255,255,0.14))',
+                  background: 'var(--surface, rgba(255,255,255,0.03))',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div
+                      style={{
+                        width: 46,
+                        height: 46,
+                        borderRadius: 13,
+                        background: 'rgba(242,101,43,0.14)',
+                        border: '1px solid rgba(242,101,43,0.35)',
+                        color: '#f2652b',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M17.523 15.341a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm-11.046 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm11.405-6.02 1.997-3.46a.416.416 0 0 0-.152-.567.416.416 0 0 0-.568.152L17.137 8.95a11.31 11.31 0 0 0-10.274 0L4.84 5.446a.416.416 0 0 0-.567-.152.416.416 0 0 0-.152.567l1.997 3.46C2.688 11.186.343 14.658 0 18.761h24c-.343-4.103-2.688-7.575-6.118-9.44Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: '-0.02em' }}>
+                        Get BasFive for Android
+                      </div>
+                      <div style={{ fontSize: 13, opacity: 0.72, marginTop: 2 }}>
+                        Direct install APK · Free · Live cloud sync
+                      </div>
+                    </div>
                   </div>
+
+                  <a
+                    href="https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn btn-vermilion"
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    Download APK ↓
+                  </a>
                 </div>
-                <div className="lp-expo-step">
-                  <span className="lp-expo-num">02</span>
-                  <div>
-                    <strong>No phone install needed:</strong> Run <code>npx expo start --web</code>{' '}
-                    inside <code>mobile/</code> to open the customer app right in your browser.
-                  </div>
-                </div>
-                <div className="lp-expo-step">
-                  <span className="lp-expo-num">03</span>
-                  <div>
-                    <strong>Demo login:</strong> <code>customer@basfive.app</code> ·{' '}
-                    <code>demo1234</code> (₹500 wallet pre-loaded).
-                  </div>
+
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border, rgba(255,255,255,0.08))',
+                    paddingTop: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    fontSize: 12.5,
+                    opacity: 0.8,
+                  }}
+                >
+                  <span>
+                    Demo login: <code>customer@basfive.app</code> · <code>demo1234</code>
+                  </span>
+                  <span>No laptop needed · Works on 5G &amp; Wi-Fi</span>
                 </div>
               </div>
             </div>
