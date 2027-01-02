@@ -218,12 +218,12 @@ export default function LandingPage({ onLogin, onSignup }) {
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-secondary btn-lg"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 9, textDecoration: 'none' }}
               >
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                   <path d="M17.523 15.341a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm-11.046 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5Zm11.405-6.02 1.997-3.46a.416.416 0 0 0-.152-.567.416.416 0 0 0-.568.152L17.137 8.95a11.31 11.31 0 0 0-10.274 0L4.84 5.446a.416.416 0 0 0-.567-.152.416.416 0 0 0-.152.567l1.997 3.46C2.688 11.186.343 14.658 0 18.761h24c-.343-4.103-2.688-7.575-6.118-9.44Z" />
                 </svg>
-                <span>Download Android App</span>
+                <span>Get the App</span>
               </a>
             </div>
           </div>
@@ -460,7 +460,7 @@ export default function LandingPage({ onLogin, onSignup }) {
                     target="_blank"
                     rel="noreferrer"
                     className="btn btn-vermilion"
-                    style={{ whiteSpace: 'nowrap' }}
+                    style={{ whiteSpace: 'nowrap', textDecoration: 'none' }}
                   >
                     Download APK ↓
                   </a>

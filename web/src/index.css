@@ -2886,3 +2886,9 @@ body,
     border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.09));
   }
 }
+
+a.btn,
+a.btn:hover,
+a.btn:focus {
+  text-decoration: none;
+}
