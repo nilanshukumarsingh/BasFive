@@ -2,6 +2,31 @@ import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
+const API_URL =
+  import.meta.env?.VITE_API_URL?.replace(/\/+$/, '') ||
+  'https://basfive-api.onrender.com';
+const APK_URL =
+  'https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062';
+
+const FAQS = [
+  {
+    q: 'Is the ₹20 token deposit really refunded?',
+    a: 'Yes — 100% of your deposit returns straight to your BasFive wallet the instant the shop scans your QR pass or checks you in (or if you cancel while still WAITING).',
+  },
+  {
+    q: 'What happens if I am late after my token is called?',
+    a: 'A 5-minute grace countdown starts automatically in the background. You can tap "+3 min (Running late)" once per token. If you still miss it, the system auto-skips you so the rest of the line keeps moving.',
+  },
+  {
+    q: 'How do shops join BasFive?',
+    a: 'Any barber shop, clinic, canteen, or repair desk can sign up as a vendor in under a minute, set their custom deposit & menu items, and start calling tokens from the web dashboard or mobile Vendor Console.',
+  },
+  {
+    q: 'Is BasFive free to try right now?',
+    a: 'Yes! Use the pre-seeded demo wallet (₹500 mock balance) with zero real-money charges on both the live web app and the downloadable Android APK.',
+  },
+];
+
 const SHOPS = {
   salon: {
     name: 'Fade & Blade Studio',
@@ -73,6 +98,35 @@ export default function LandingPage({ onLogin, onSignup }) {
   ]);
   const [perspective, setPerspective] = useState('customer');
   const [ragIndex, setRagIndex] = useState(0);
+  const [apiStatus, setApiStatus] = useState('waking'); // 'online' | 'waking' | 'offline'
+  const [liveShops, setLiveShops] = useState([]);
+  const [openFaq, setOpenFaq] = useState(0);
+
+  // Silent Render wake-up + live shops fetch from Neon PostgreSQL
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_URL}/health`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('bad'))))
+      .then(() => {
+        if (active) setApiStatus('online');
+      })
+      .catch(() => {
+        if (active) setApiStatus('offline');
+      });
+
+    fetch(`${API_URL}/api/shops`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('bad'))))
+      .then((data) => {
+        if (active && Array.isArray(data?.shops)) {
+          setLiveShops(data.shops);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeShop = SHOPS[shopKey];
 
@@ -160,7 +214,7 @@ export default function LandingPage({ onLogin, onSignup }) {
                 Launch your shop queue
               </button>
               <a
-                href="https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062"
+                href={APK_URL}
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-secondary btn-lg"
@@ -172,6 +226,37 @@ export default function LandingPage({ onLogin, onSignup }) {
                 <span>Download Android App</span>
               </a>
             </div>
+          </div>
+
+          {/* Live API Status Pill */}
+          <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '5px 12px',
+                borderRadius: 999,
+                border: `1px solid ${apiStatus === 'online' ? 'rgba(16,185,129,0.35)' : 'rgba(245,158,11,0.35)'}`,
+                background: apiStatus === 'online' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)',
+                color: apiStatus === 'online' ? '#10b981' : '#f59e0b',
+                fontWeight: 700,
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: '50%',
+                  background: apiStatus === 'online' ? '#10b981' : '#f59e0b',
+                }}
+              />
+              {apiStatus === 'online'
+                ? 'Live · Postgres & Redis online'
+                : apiStatus === 'waking'
+                ? 'Waking cloud server…'
+                : 'Demo mode ready'}
+            </span>
           </div>
 
           {/* Interactive Shop Switcher */}
@@ -384,20 +469,38 @@ export default function LandingPage({ onLogin, onSignup }) {
                 <div
                   style={{
                     borderTop: '1px solid var(--border, rgba(255,255,255,0.08))',
-                    paddingTop: 12,
+                    paddingTop: 14,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 12,
+                    gap: 16,
                     flexWrap: 'wrap',
-                    fontSize: 12.5,
-                    opacity: 0.8,
                   }}
                 >
-                  <span>
-                    Demo login: <code>customer@basfive.app</code> · <code>demo1234</code>
-                  </span>
-                  <span>No laptop needed · Works on 5G &amp; Wi-Fi</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <div
+                      style={{
+                        background: '#fff',
+                        padding: 6,
+                        borderRadius: 10,
+                        lineHeight: 0,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(APK_URL)}`}
+                        alt="QR code to download BasFive Android APK"
+                        width={68}
+                        height={68}
+                        style={{ display: 'block', borderRadius: 4 }}
+                      />
+                    </div>
+                    <div style={{ fontSize: 12.5, lineHeight: 1.55, opacity: 0.85 }}>
+                      <strong style={{ display: 'block', fontSize: 13 }}>Scan on phone to install</strong>
+                      Demo login: <code>customer@basfive.app</code> · <code>demo1234</code>
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 12, opacity: 0.72 }}>No laptop needed · Works on 5G &amp; Wi-Fi</span>
                 </div>
               </div>
             </div>
@@ -592,6 +695,110 @@ await client.query(
 // Insert token + DEPOSIT_HOLD with UNIQUE idempotency_key
 await client.query('COMMIT');`}</pre>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 5B. LIVE SHOPS FROM NEON POSTGRES */}
+      {liveShops.length > 0 ? (
+        <section className="lp-section alt" id="live-shops">
+          <div className="page-container">
+            <div className="lp-sec-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <span className="lp-micro">LIVE FROM NEON POSTGRESQL</span>
+                <h2>{liveShops.length} shops active right now.</h2>
+              </div>
+              <button type="button" className="btn btn-secondary" onClick={onLogin}>
+                Manage queues →
+              </button>
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                gap: 14,
+              }}
+            >
+              {liveShops.map((s) => (
+                <div
+                  key={s.id}
+                  style={{
+                    padding: '16px 18px',
+                    borderRadius: 14,
+                    border: '1px solid var(--border, rgba(255,255,255,0.1))',
+                    background: 'var(--surface, rgba(255,255,255,0.03))',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, fontWeight: 800, letterSpacing: '0.06em', opacity: 0.68 }}>
+                    <span>{String(s.category || 'SHOP').toUpperCase()}</span>
+                    {s.avgRating ? (
+                      <span style={{ color: '#f59e0b', opacity: 1 }}>
+                        ★ {s.avgRating} ({s.reviewCount || 1})
+                      </span>
+                    ) : null}
+                  </div>
+                  <div style={{ fontSize: 15.5, fontWeight: 800 }}>{s.name}</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, opacity: 0.78, marginTop: 4 }}>
+                    <span>{s.waitingCount || 0} in line · ~{s.estimatedWaitMins || 0}m</span>
+                    <span style={{ color: '#10b981', fontWeight: 700 }}>₹{s.depositAmount} hold</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {/* 5C. INTERACTIVE FAQ ACCORDION */}
+      <section className="lp-section" id="faq">
+        <div className="page-container" style={{ maxWidth: 820 }}>
+          <div className="lp-sec-head">
+            <span className="lp-micro">FREQUENT QUESTIONS</span>
+            <h2>Everything you want to know.</h2>
+          </div>
+          <div style={{ borderTop: '1px solid var(--border, rgba(255,255,255,0.1))' }}>
+            {FAQS.map((item, idx) => {
+              const isOpen = openFaq === idx;
+              return (
+                <div
+                  key={item.q}
+                  style={{ borderBottom: '1px solid var(--border, rgba(255,255,255,0.1))' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 16,
+                      padding: '18px 0',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'inherit',
+                      textAlign: 'left',
+                      fontSize: 16,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span>{item.q}</span>
+                    <span style={{ color: '#f2652b', fontSize: 22, fontWeight: 600, flexShrink: 0 }}>
+                      {isOpen ? '−' : '+'}
+                    </span>
+                  </button>
+                  {isOpen ? (
+                    <p style={{ margin: '0 0 18px', fontSize: 14.5, lineHeight: 1.65, opacity: 0.78 }}>
+                      {item.a}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>

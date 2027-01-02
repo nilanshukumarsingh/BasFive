@@ -2,7 +2,12 @@
 
 > *"Sir, bas 5 minute aur."* — Every clinic, barber shop, and college canteen in India has said it. **BasFive** replaces fake wait times with a live virtual queue.
 
-**Stack:** React Native (Expo) · ReactJS (Vite) · Node.js / Express · PostgreSQL 16 · Redis 7 + BullMQ · Docker Compose · GitHub Actions (`workflow_dispatch`) · RAG AI Assistant
+**Live Links:**
+- 🌐 **Web App & Vendor Console (Vercel):** [https://basfive.vercel.app](https://basfive.vercel.app)
+- ⚡ **Backend API & Swagger Docs (Render):** [https://basfive-api.onrender.com/api/docs](https://basfive-api.onrender.com/api/docs) · [Health Check](https://basfive-api.onrender.com/health)
+- 📱 **Android App APK (EAS Build):** [Download BasFive.apk](https://expo.dev/accounts/nilanshu/projects/basfive/builds/2674fcc0-d385-41bb-b5d6-74faf8509062)
+
+**Stack:** React Native (Expo) · ReactJS (Vite) · Node.js / Express · PostgreSQL (Neon) · Redis + BullMQ · Socket.IO · Docker · GitHub Actions (`workflow_dispatch`) · RAG AI Assistant
 
 ---
 
