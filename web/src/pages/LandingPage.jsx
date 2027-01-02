@@ -509,7 +509,7 @@ export default function LandingPage({ onLogin, onSignup }) {
         </div>
       </section>
 
-      {/* 3. BEFORE vs AFTER STORY */}
+      {/* 3. BEFORE vs AFTER STORY (Editorial Vertical Timelines) */}
       <section className="lp-section" id="before-after">
         <div className="page-container">
           <div className="lp-sec-head">
@@ -517,26 +517,75 @@ export default function LandingPage({ onLogin, onSignup }) {
             <h2>Two ways to spend your evening.</h2>
           </div>
 
-          <div className="lp-compare">
-            <div className="lp-compare-col bad">
-              <div className="lp-compare-badge">WITHOUT BASFIVE</div>
-              <h3>The 60-minute &ldquo;5 minute&rdquo; wait</h3>
-              <ol className="lp-timeline">
-                <li><strong>6:00 PM</strong> — Walk to the barber. Shop is packed.</li>
-                <li><strong>6:02 PM</strong> — &ldquo;Sir, bas 5 minute aur.&rdquo;</li>
-                <li><strong>6:28 PM</strong> — One guy ahead stepped out for tea. Line stalls.</li>
-                <li><strong>6:55 PM</strong> — Finally seated. Evening gone.</li>
-              </ol>
+          <div className="ba-grid">
+            {/* WITHOUT BASFIVE */}
+            <div className="ba-col is-bad">
+              <div className="ba-top-accent" />
+              <div className="ba-head">
+                <span className="ba-badge is-bad">WITHOUT BASFIVE</span>
+                <h3>The 60-minute &ldquo;5 minute&rdquo; wait</h3>
+              </div>
+
+              <div className="ba-list">
+                {[
+                  ['6:00 PM', 'Walk to the barber', 'Shop is already packed, no idea how long.'],
+                  ['6:02 PM', '“Sir, bas 5 minute aur.”', 'Everyone hears the same promise.'],
+                  ['6:28 PM', 'Line stalls completely', 'Someone ahead stepped out for chai.'],
+                  ['6:55 PM', 'Finally seated', 'Almost an hour of your evening gone.'],
+                ].map(([time, title, sub]) => (
+                  <div className="ba-item" key={`bad-${time}`}>
+                    <div className="ba-rail">
+                      <span className="ba-dot is-bad" />
+                      <span className="ba-line" />
+                    </div>
+                    <div className="ba-content">
+                      <div className="ba-time">{time}</div>
+                      <div className="ba-title">{title}</div>
+                      <div className="ba-sub">{sub}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="ba-footer is-bad">
+                <span className="ba-stat">55 mins wasted</span>
+                <span className="ba-stat-note">Standing outside</span>
+              </div>
             </div>
-            <div className="lp-compare-col good">
-              <div className="lp-compare-badge good">WITH BASFIVE</div>
-              <h3>Show up exactly when it&rsquo;s your turn</h3>
-              <ol className="lp-timeline">
-                <li><strong>6:00 PM</strong> — Book #14 from home with a ₹20 refundable hold.</li>
-                <li><strong>6:15 PM</strong> — Live app shows Position #2. Walk over comfortably.</li>
-                <li><strong>6:24 PM</strong> — Absent customer hits 5-min limit, auto-skipped.</li>
-                <li><strong>6:25 PM</strong> — Check in, ₹20 refunded immediately. Zero wasted time.</li>
-              </ol>
+
+            {/* WITH BASFIVE */}
+            <div className="ba-col is-good">
+              <div className="ba-top-accent is-good" />
+              <div className="ba-head">
+                <span className="ba-badge is-good">WITH BASFIVE</span>
+                <h3>Show up right when it&rsquo;s your turn</h3>
+              </div>
+
+              <div className="ba-list">
+                {[
+                  ['6:00 PM', 'Book Token #14 from home', '₹20 refundable hold secures your spot.'],
+                  ['6:15 PM', 'Live alert: Position #2', 'Leave your room comfortably — no guessing.'],
+                  ['6:24 PM', 'No-show auto-skipped', '5-min grace timer keeps the line moving.'],
+                  ['6:25 PM', 'Check in & ₹20 refunded', 'Walk straight to your chair. Zero wait.'],
+                ].map(([time, title, sub]) => (
+                  <div className="ba-item" key={`good-${time}`}>
+                    <div className="ba-rail">
+                      <span className="ba-dot is-good" />
+                      <span className="ba-line is-good" />
+                    </div>
+                    <div className="ba-content">
+                      <div className="ba-time is-good">{time}</div>
+                      <div className="ba-title">{title}</div>
+                      <div className="ba-sub">{sub}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="ba-footer is-good">
+                <span className="ba-stat">0 mins wasted</span>
+                <span className="ba-stat-note">₹20 refunded instantly</span>
+              </div>
             </div>
           </div>
         </div>
