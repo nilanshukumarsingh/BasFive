@@ -98,18 +98,32 @@ code,
 
 /* ==================== NAVBAR ==================== */
 .site-nav {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 40;
+  left: 0;
+  right: 0;
+  z-index: 100;
   background: var(--nav-bg);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border);
+  transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.site-nav.is-scrolled {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  border-bottom-color: var(--border-strong, rgba(255, 255, 255, 0.14));
+}
+
+.lp-root,
+.dash-root {
+  padding-top: 64px;
 }
 
 .site-nav-inner {
   max-width: 1160px;
   margin: 0 auto;
-  padding: 13px 24px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
